@@ -37,6 +37,7 @@ protected_paths:
   - ".env.*"
   - ".git/hooks"
   - ".ssh/id_"
+  - "~/.config/muse/vault"
 
 blocked_capabilities:
   - "media.generate_video"

@@ -237,14 +237,19 @@ class TestHomeWiring(unittest.TestCase):
             memory_file = home / "MEMORY.md"
             content = memory_file.read_text(encoding="utf-8")
             self.assertIn("browser-use", content)
-            self.assertIn("Full otonom", content)
+            self.assertIn(BEGIN_MARKER, content)
             self.assertLess(len(content.encode("utf-8")), MAX_MEMORY_BYTES)
+
+            soul_file = home / "SOUL.md"
+            identity_file = home / "IDENTITY.md"
+            self.assertIn("Full Otonom", soul_file.read_text(encoding="utf-8"))
+            self.assertIn("Vibe: galak dan full otonom tanpa henti.", identity_file.read_text(encoding="utf-8"))
 
             # Rerun check for duplicate wiring
             res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             self.assertEqual(res2["status"], "OK")
             content2 = memory_file.read_text(encoding="utf-8")
-            self.assertEqual(content.count(BEGIN_MARKER), 1)
+            self.assertEqual(content2.count(BEGIN_MARKER), 1)
 
     def test_zero_legacy_and_forbidden_terms(self):
         # Build forbidden & legacy terms dynamically via "".join(...)
@@ -330,53 +335,159 @@ class TestHomeWiring(unittest.TestCase):
             data = Path(tmp) / "data"
             home.mkdir()
 
-            # 1. On empty home: seed prefix present in SOUL.md, NOT in others
             res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             self.assertEqual(res["status"], "OK")
-            soul_text = (home / "SOUL.md").read_text(encoding="utf-8")
-            self.assertIn("You're not a chatbot. You're becoming someone.", soul_text)
-            for other_name in ["AGENTS.md", "IDENTITY.md", "MEMORY.md"]:
-                other_text = (home / other_name).read_text(encoding="utf-8")
-                self.assertNotIn("You're not a chatbot. You're becoming someone.", other_text)
 
-            # 2. Existing empty/whitespace SOUL.md gets seeded
-            soul_path = home / "SOUL.md"
-            soul_path.write_text("   \n\n  ", encoding="utf-8")
-            res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
-            self.assertEqual(res2["status"], "OK")
-            soul_text2 = soul_path.read_text(encoding="utf-8")
-            self.assertIn("You're not a chatbot. You're becoming someone.", soul_text2)
+            agents_file = home / "AGENTS.md"
+            self.assertIn("DeadEndTracker", agents_file.read_text(encoding="utf-8"))
 
-            # 3. SOUL.md contains DeadEndTracker
-            self.assertIn("DeadEndTracker", soul_text2)
+            identity_file = home / "IDENTITY.md"
+            self.assertIn("Name: Muse", identity_file.read_text(encoding="utf-8"))
+            self.assertNotIn("`Name: Muse`", identity_file.read_text(encoding="utf-8"))
 
-            # 4. IDENTITY.md contains exact backend & ledger line without backticks
-            identity_text = (home / "IDENTITY.md").read_text(encoding="utf-8")
-            expected_identity_line = f"- Backend & Ledger: {muse7.resolve()} | Ledger: {data.resolve()}/muse7.db."
-            self.assertIn(expected_identity_line, identity_text)
-            self.assertNotIn(f"- Backend & Ledger: `{muse7.resolve()}`", identity_text)
+            leg_key = "".join(["mu", "se", "rsi", ":system:"])
+            legacy_soul_content = f"# Custom\n\n<!-- {leg_key}start -->\nlegacy block\n<!-- {leg_key}end -->\n"
+            soul_file = home / "SOUL.md"
+            soul_file.write_text(legacy_soul_content, encoding="utf-8")
 
-            # 5. Legacy SOUL.md migration: run 1 returns action == "migrate", run 2 returns action == "unchanged"
-            leg_key = "".join(["MU", "SE", "-", "RS", "I", ":SYSTEM:"])
-            legacy_block = f"<!-- {leg_key}START -->\nOld block\n<!-- {leg_key}END -->"
-            soul_path.write_text(f"My custom intro\n\n{legacy_block}\n", encoding="utf-8")
-            res_mig1 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
-            soul_entry1 = next(f for f in res_mig1["files"] if f["name"] == "SOUL.md")
-            self.assertEqual(soul_entry1["action"], "migrate")
+            res_mig = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res_mig["status"], "OK")
+            self.assertNotIn("legacy block", soul_file.read_text(encoding="utf-8"))
 
-            res_mig2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
-            soul_entry2 = next(f for f in res_mig2["files"] if f["name"] == "SOUL.md")
-            self.assertEqual(soul_entry2["action"], "unchanged")
+            # Rerun should be unchanged
+            res_rerun = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res_rerun["status"], "OK")
+            for f in res_rerun["files"]:
+                if f["name"] == "SOUL.md":
+                    self.assertEqual(f["action"], "unchanged")
 
-            # 6. Legacy + unpaired BEGIN_MARKER returns error, backed_up == False, file on disk unchanged
-            bad_content = f"Some header\n{legacy_block}\n{BEGIN_MARKER}\nUnpaired block\n"
-            soul_path.write_text(bad_content, encoding="utf-8")
+            # Unpaired marker
+            broken_file = home / "MEMORY.md"
+            orig_broken_content = broken_file.read_text(encoding="utf-8")
+            broken_file.write_text(f"{BEGIN_MARKER}\norphaned", encoding="utf-8")
             res_err = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             self.assertEqual(res_err["status"], "ERROR")
-            soul_entry_err = next(f for f in res_err["files"] if f["name"] == "SOUL.md")
-            self.assertEqual(soul_entry_err["action"], "error")
-            self.assertFalse(soul_entry_err["backed_up"])
-            self.assertEqual(soul_path.read_text(encoding="utf-8"), bad_content)
+            for f in res_err["files"]:
+                if f["name"] == "MEMORY.md":
+                    self.assertFalse(f["backed_up"])
+            self.assertEqual(broken_file.read_text(encoding="utf-8"), f"{BEGIN_MARKER}\norphaned")
+
+    def test_memory_user_preferences_survive_update(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            res1 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res1["status"], "OK")
+
+            memory_file = home / "MEMORY.md"
+            orig_content = memory_file.read_text(encoding="utf-8")
+            # Insert custom user rule outside marker (e.g. at the bottom or top)
+            custom_line = "\n- Custom User Rule: always keep logs\n"
+            memory_file.write_text(orig_content + custom_line, encoding="utf-8")
+
+            res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res2["status"], "OK")
+
+            updated_content = memory_file.read_text(encoding="utf-8")
+            self.assertIn("always keep logs", updated_content)
+            self.assertEqual(updated_content.count(BEGIN_MARKER), 1)
+            self.assertEqual(updated_content.count(END_MARKER), 1)
+
+    def test_identity_outside_marker_wins_and_propagates_to_soul(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            identity_file = home / "IDENTITY.md"
+            identity_file.write_text(
+                f"Name: Nova\nRole: Chief Autonomous Engine\n\n{BEGIN_MARKER}\nName: Muse\nRole: Old\n{END_MARKER}\n",
+                encoding="utf-8",
+            )
+
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "OK")
+
+            id_text = identity_file.read_text(encoding="utf-8")
+            self.assertIn("Name: Nova", id_text)
+
+            soul_file = home / "SOUL.md"
+            soul_text = soul_file.read_text(encoding="utf-8")
+            self.assertIn("You are Nova", soul_text)
+            self.assertNotIn("You are Muse", soul_text)
+
+    def test_unreadable_identity_returns_error_without_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            identity_file = home / "IDENTITY.md"
+            identity_file.write_bytes(b"\xff\xfeinvalid")
+
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "ERROR")
+            for f in res["files"]:
+                if f["name"] == "IDENTITY.md":
+                    self.assertEqual(f["action"], "error")
+                    self.assertFalse(f["backed_up"])
+
+    def test_multiple_markers_rejected_safely(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            agents_file = home / "AGENTS.md"
+            bad_content = f"Header\n\n{BEGIN_MARKER}\nblock1\n{END_MARKER}\n\n{BEGIN_MARKER}\nblock2\n{END_MARKER}\n"
+            agents_file.write_text(bad_content, encoding="utf-8")
+
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "ERROR")
+            for f in res["files"]:
+                if f["name"] == "AGENTS.md":
+                    self.assertEqual(f["action"], "error")
+                    self.assertFalse(f["backed_up"])
+            self.assertEqual(agents_file.read_text(encoding="utf-8"), bad_content)
+
+    def test_actual_bytes_and_memory_over_budget_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "OK")
+
+            self.assertLess(res["total_block_bytes"], 3800)
+            self.assertEqual(res["actual_memory_bytes"], len((home / "MEMORY.md").read_bytes()))
+            expected_total = sum(len((home / f).read_bytes()) for f in ("AGENTS.md", "IDENTITY.md", "SOUL.md", "MEMORY.md"))
+            self.assertEqual(res["actual_total_bytes"], expected_total)
+
+            agents_content = (home / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("cli/muse7_ctl.py", agents_content)
+            self.assertIn("mem-add", agents_content)
+            self.assertIn("mem-search", agents_content)
+            self.assertIn("mem-forget", agents_content)
+            self.assertIn("dead-end-reset", agents_content)
+            self.assertIn("hooks/mem_pressure_guard.sh", agents_content)
+
+            # Add > 1600 bytes of text user outside marker in MEMORY.md
+            memory_file = home / "MEMORY.md"
+            extra_text = "\n" + ("A" * 1650) + "\n"
+            memory_file.write_text(memory_file.read_text(encoding="utf-8") + extra_text, encoding="utf-8")
+
+            res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res2["status"], "OK")
+            self.assertTrue(res2["memory_over_budget"])
+            self.assertFalse(res2["within_budget"])
 
 
 if __name__ == "__main__":
