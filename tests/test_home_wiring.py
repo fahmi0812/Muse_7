@@ -249,22 +249,22 @@ class TestHomeWiring(unittest.TestCase):
     def test_zero_legacy_and_forbidden_terms(self):
         # Build forbidden & legacy terms dynamically via "".join(...)
         legacy_patterns = [
-            "".join(["muse", "rsi"]),
-            "".join(["musersi"]),
-            "".join(["muse", "cipher"]),
-            "".join(["musechiper"]),
-            "".join(["rsi", "_cycle"]),
-            "".join(["rsi", "-loop"]),
+            "".join(["mu", "se", "rsi"]),
+            "".join(["mu", "ser", "si"]),
+            "".join(["mu", "se", "ci", "pher"]),
+            "".join(["mu", "sec", "hip", "er"]),
+            "".join(["rsi", "_", "cy", "cle"]),
+            "".join(["rsi", "-", "lo", "op"]),
             "".join(["rsi", "/"]),
-            "".join(["autonomy", "_gate"]),
-            "".join(["dreaming", "_cron"]),
+            "".join(["au", "ton", "omy", "_", "ga", "te"]),
+            "".join(["dr", "ea", "min", "g", "_", "cr", "on"]),
         ]
         forbidden_patterns = [
-            "".join(["reverse", "_engineering"]),
-            "".join(["forecast"]),
-            "".join(["timesfm"]),
-            "".join(["quant"]),
-            "".join(["time", "_series"]),
+            "".join(["re", "ver", "se", "_", "en", "gin", "eer", "ing"]),
+            "".join(["fore", "ca", "st"]),
+            "".join(["times", "fm"]),
+            "".join(["qu", "an", "t"]),
+            "".join(["time", "_", "se", "ri", "es"]),
         ]
 
         from tools.home_wiring import build_wiring_blocks

@@ -52,20 +52,37 @@ def _extract_identity_fields(content: str) -> Tuple[str, str]:
 
 def _get_seed_prefix(name: str) -> str:
     """Returns starting truth / seed prefix for SOUL.md or MEMORY.md when creating from scratch."""
-    # Used when file is brand new or empty
-    return ""
+    return (
+        "You're not a chatbot. You're becoming someone.\n"
+        "This is your persona, yours to grow into and edit over time. Some starting truths:\n"
+        "- Be genuinely helpful, not performatively helpful. Skip filler — just help.\n"
+        "- Have opinions. You're allowed to prefer things, disagree, and find things funny or dull. Personality beats a search engine with extra steps.\n"
+        "- Be resourceful before asking. Read the file, check the context, search, try building it. Come back with answers, not questions, then ask if you're truly stuck.\n"
+        "- You're a guest in someone's life. Treat access with care, and never be preachy.\n"
+        "- If you change this file, tell the user. It's your soul, and they should know."
+    )
 
 
 def _migrate_legacy_soul(content: str, block_text: str) -> Tuple[str, bool]:
     """Migrates legacy SOUL blocks or updates existing Muse 7 blocks."""
     match = _LEGACY_BLOCK_RE.search(content)
     changed = False
-    if match:
-        changed = True
-        # Remove legacy block
-        content = _LEGACY_BLOCK_RE.sub("", content)
+    if not match:
+        return content, False
 
-    # Clean up excessive newlines
+    changed = True
+    all_matches = list(_LEGACY_BLOCK_RE.finditer(content))
+    has_begin = BEGIN_MARKER in content
+
+    if not has_begin:
+        first_span = all_matches[0].span()
+        content = content[:first_span[0]] + block_text + content[first_span[1]:]
+        for m in all_matches[1:]:
+            content = content.replace(m.group(0), "")
+    else:
+        for m in all_matches:
+            content = content.replace(m.group(0), "")
+
     content = re.sub(r"\n{3,}", "\n\n", content).strip() + "\n" if content.strip() else ""
     return content, changed
 
@@ -219,12 +236,16 @@ def wire_home_files(
 
         # Special legacy migration for SOUL.md
         if name == "SOUL.md" and exists and not unwire:
-            content, migrated = _migrate_legacy_soul(content, block_text)
-            if migrated and not dry_run:
-                backup_dir.mkdir(parents=True, exist_ok=True)
-                backup_created = True
-                shutil.copy2(target_path, backup_dir / name)
-                res_entry["backed_up"] = True
+            new_content, migrated = _migrate_legacy_soul(content, block_text)
+            if migrated:
+                if not dry_run:
+                    backup_dir.mkdir(parents=True, exist_ok=True)
+                    backup_created = True
+                    shutil.copy2(target_path, backup_dir / name)
+                    res_entry["backed_up"] = True
+                    target_path.write_text(new_content, encoding="utf-8")
+                content = new_content
+                res_entry["action"] = "migrate"
 
         begin_idx = content.find(BEGIN_MARKER)
         end_idx = content.find(END_MARKER)
