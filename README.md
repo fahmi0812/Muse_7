@@ -19,7 +19,27 @@
   - `dead_ends.py`
 - **`memory/`**: SQLite WAL + FTS5 (`ledger_fts5.py`) di `$HOME/.muse7` dengan Hybrid Auto-Diet (`prune_ttl_hours: 6`, `compact_after_hours: 24`, `compact_schedule_hour: 3`, `compact_active_threshold: 100`, `tmp_ttl_seconds: 3600`).
 - **`registry/`**: BM25 offline router (`skill_router.py`), sinonim ID/EN (`synonyms_id_en.json`), dan `capability_registry.py`.
-- **Lainnya**: `tools/` (11 modul), `custom-skills/` (11 skill otonom), `hooks/mem_pressure_guard.sh`, `scripts/deploy_to_muse.sh`, `cli/muse7_ctl.py` (19 subcommand), dan `tests/` (50 unit test; 50/50 PASS).
+- **Lainnya**: `tools/` (12 modul), `custom-skills/` (11 skill otonom), `hooks/mem_pressure_guard.sh`, `scripts/deploy_to_muse.sh`, `scripts/muse7update`, `cli/muse7_ctl.py` (20 subcommand), dan `tests/` (59 unit test; 59/59 PASS).
+
+---
+
+## Quick Update (`muse7update`)
+
+Gunakan skrip update cepat `muse7update` (atau `muse7_ctl.py update`) untuk memperbarui engine Muse 7, menyinkronkan profil home (`AGENTS.md`, `IDENTITY.md`, `SOUL.md`, `MEMORY.md`), menginstal command shim lokal, dan memvalidasi tes post-update secara otonom dengan auto-adaptation 1:1:
+
+```text
+# Update otonom (tarik origin main, wiring, shim, tes, dan doctor)
+muse7update
+
+# Cek pembaruan saja (tanpa mutasi)
+muse7update --check
+
+# Dry-run preview perubahan
+muse7update --dry-run
+
+# Rollback instan ke commit sebelumnya bila terjadi ketidakcocokan lingkungan
+muse7update --rollback
+```
 
 ---
 
@@ -67,11 +87,11 @@ Buat pointer tipis `< 1 KB` pada `MEMORY.md` agar tidak membengkak dan arahkan s
 Tempat menempelkan log error atau lingkungan: `<TEMPELKAN_ERROR_ATAU_LOG_DI_SINI>`.
 
 Instruksi agar Muse mendiagnosis error secara empiris (`FACT`) dan menerapkan patch minimal untuk kompatibilitas lingkungan dengan **tujuan & perilaku tetap sama 1:1**:
-1. Semua 18 subcommand `cli/muse7_ctl.py`, `hooks/mem_pressure_guard.sh`, `memory/ledger_fts5.py`, `registry/skill_router.py`, dan `core/` tetap berfungsi utuh (dilarang mematikan guard atau menghapus test).
+1. Semua 20 subcommand `cli/muse7_ctl.py`, `scripts/muse7update`, `tools/self_updater.py`, `hooks/mem_pressure_guard.sh`, `memory/ledger_fts5.py`, `registry/skill_router.py`, dan `core/` tetap berfungsi utuh (dilarang mematikan guard atau menghapus test).
 2. Tetap Zero External Dependencies (hanya Python 3.12+ stdlib, SQLite WAL/FTS5, POSIX Bash/`awk`; tanpa `pip install`).
 3. Patuh batas host, sandbox, CAPTCHA, region block, dan VM balloon (`rss_budget_mib: 250`, `self_rss_target_mib: 40`, `nice -n 10`, `worker_threads: 1`, tanpa `swapoff`). Jika `/proc/pressure/memory` atau `bwrap`/`rsync` berbeda/tidak ada, gunakan fallback aman yang tetap menegakkan batas.
 4. Data persisten tetap di `$HOME/.muse7` (`MUSE7_DATA_DIR`, bukan `/tmp`).
-5. Wajib verifikasi ulang: `python3 -W error::ResourceWarning -m unittest discover -s tests -v` (40/40 PASS), `python3 cli/muse7_ctl.py doctor --fix --json` (`HEALTHY`), dan `bash hooks/mem_pressure_guard.sh`.
+5. Wajib verifikasi ulang: `python3 -W error::ResourceWarning -m unittest discover -s tests -v` (59/59 PASS), `python3 cli/muse7_ctl.py doctor --fix --json` (`HEALTHY`), dan `bash hooks/mem_pressure_guard.sh`.
 
 ---
 
@@ -84,6 +104,7 @@ Instruksi agar Muse mendiagnosis error secara empiris (`FACT`) dan menerapkan pa
 5. `python3 cli/muse7_ctl.py reap --prune-memory` — Membersihkan memori sesuai Hybrid Auto-Diet TTL.
 6. `python3 cli/muse7_ctl.py scan-sec . --json` — Pemindaian keamanan kode dan rahasia.
 7. `python3 cli/muse7_ctl.py status` — Menampilkan status operasional runtime.
+8. `python3 cli/muse7_ctl.py update [--check] [--dry-run] [--rollback] [--no-wire] [--no-tests]` — Memperbarui engine Muse 7 secara otonom atau melakukan rollback.
 
 ---
 

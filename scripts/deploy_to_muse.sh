@@ -7,6 +7,7 @@ set -euo pipefail
 DRY_RUN=0
 LOCAL_CHECK=0
 WIRE_HOME=0
+NO_SHIM=0
 TARGET_DIR=""
 TARGET_HOST=""
 
@@ -18,6 +19,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --wire-home)
             WIRE_HOME=1
+            shift
+            ;;
+        --no-shim)
+            NO_SHIM=1
             shift
             ;;
         --target|--dest)
@@ -93,12 +98,50 @@ else
     echo "[DEPLOY] Target equals source repo root; skipping rsync copy."
 fi
 
-# 3. chmod +x for hooks/*.sh, cli/*.py, scripts/*.sh (unless --dry-run)
+# 3. chmod +x for hooks/*.sh, cli/*.py, scripts/*.sh, and scripts/muse7update (unless --dry-run)
 if [[ $DRY_RUN -eq 0 ]]; then
     find "$TARGET_DIR/hooks" -name "*.sh" -exec chmod +x {} + 2>/dev/null || true
     find "$TARGET_DIR/cli" -name "*.py" ! -name "__init__.py" -exec chmod +x {} + 2>/dev/null || true
     find "$TARGET_DIR/scripts" -name "*.sh" -exec chmod +x {} + 2>/dev/null || true
-    echo "[DEPLOY] Executable permissions set on hooks, cli, and scripts."
+    if [[ -f "$TARGET_DIR/scripts/muse7update" ]]; then
+        chmod +x "$TARGET_DIR/scripts/muse7update"
+    fi
+
+    # Install command shim if not --no-shim
+    if [[ $NO_SHIM -eq 0 ]]; then
+        LOCAL_BIN="$HOME/.local/bin"
+        mkdir -p "$LOCAL_BIN"
+        LOCAL_SHIM="$LOCAL_BIN/muse7update"
+        if [[ -f "$TARGET_DIR/scripts/muse7update" ]]; then
+            rm -f "$LOCAL_SHIM"
+            if ln -s "$TARGET_DIR/scripts/muse7update" "$LOCAL_SHIM" 2>/dev/null; then
+                echo "[DEPLOY] Symlinked local shim at $LOCAL_SHIM"
+            else
+                cp "$TARGET_DIR/scripts/muse7update" "$LOCAL_SHIM"
+                chmod +x "$LOCAL_SHIM"
+                echo "[DEPLOY] Installed wrapper local shim at $LOCAL_SHIM"
+            fi
+        fi
+
+        # Global shim if writable and no non-Muse binary exists
+        GLOBAL_SHIM="/usr/local/bin/muse7update"
+        if [[ "${MUSE7_NO_GLOBAL_SHIM:-0}" != "1" ]] && [[ -w "/usr/local/bin" || ! -e "$GLOBAL_SHIM" ]]; then
+            can_install_global=1
+            if [[ -e "$GLOBAL_SHIM" && ! -L "$GLOBAL_SHIM" ]]; then
+                if ! grep -q "muse7" "$GLOBAL_SHIM" 2>/dev/null; then
+                    can_install_global=0
+                fi
+            fi
+            if [[ $can_install_global -eq 1 ]]; then
+                rm -f "$GLOBAL_SHIM" 2>/dev/null || true
+                if ln -s "$TARGET_DIR/scripts/muse7update" "$GLOBAL_SHIM" 2>/dev/null; then
+                    echo "[DEPLOY] Symlinked global shim at $GLOBAL_SHIM"
+                fi
+            fi
+        fi
+    fi
+
+    echo "[DEPLOY] Executable permissions and shims configured."
 fi
 
 # 4. Optional remote push if TARGET_HOST is specified

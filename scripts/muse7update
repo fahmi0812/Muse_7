@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Muse 7 Quick Update Script (muse7update)
+# Discovers MUSE7_HOME, sets MUSE7_DATA_DIR, and executes cli/muse7_ctl.py update.
+
+resolve_home() {
+    local source="${BASH_SOURCE[0]}"
+    while [ -L "$source" ]; do
+        local dir
+        dir="$(cd -P "$(dirname "$source")" && pwd)"
+        source="$(readlink "$source")"
+        [[ $source != /* ]] && source="$dir/$source"
+    done
+    local script_dir
+    script_dir="$(cd -P "$(dirname "$source")" && pwd)"
+    # script_dir is MUSE7_HOME/scripts, so parent is MUSE7_HOME
+    dirname "$script_dir"
+}
+
+if [ -n "${MUSE7_HOME:-}" ] && [ -f "$MUSE7_HOME/cli/muse7_ctl.py" ]; then
+    export MUSE7_HOME="$MUSE7_HOME"
+else
+    export MUSE7_HOME="$(resolve_home)"
+fi
+
+export MUSE7_DATA_DIR="${MUSE7_DATA_DIR:-$HOME/.muse7}"
+
+if [ ! -f "$MUSE7_HOME/cli/muse7_ctl.py" ]; then
+    echo "ERROR: MUSE7_HOME ($MUSE7_HOME) does not contain cli/muse7_ctl.py" >&2
+    exit 1
+fi
+
+exec python3 "$MUSE7_HOME/cli/muse7_ctl.py" update "$@"

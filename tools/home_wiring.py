@@ -54,6 +54,7 @@ def wire_home_files(
     data_dir: Optional[Path] = None,
     dry_run: bool = False,
     unwire: bool = False,
+    install_shim: bool = True,
 ) -> Dict[str, Any]:
     """Wires or unwires Muse 7 profile blocks in user home directory files."""
     resolved_home = Path(home_dir).resolve() if home_dir else Path.home().resolve()
@@ -179,7 +180,12 @@ def wire_home_files(
 
     status = "ERROR" if has_error else ("DRY_RUN" if dry_run else "OK")
 
-    return {
+    shim_result: Optional[Dict[str, Any]] = None
+    if not unwire and install_shim:
+        from tools.self_updater import install_command_shim
+        shim_result = install_command_shim(resolved_muse7, resolved_home, dry_run=dry_run)
+
+    res_dict = {
         "status": status,
         "dry_run": dry_run,
         "unwire": unwire,
@@ -191,3 +197,6 @@ def wire_home_files(
         "within_budget": within_budget,
         "files": files_result,
     }
+    if shim_result is not None:
+        res_dict["shim"] = shim_result
+    return res_dict

@@ -29,7 +29,8 @@ def cmd_wire_home(args):
         muse7_home=Path(args.muse7_home) if args.muse7_home else None,
         data_dir=Path(args.data_dir) if args.data_dir else None,
         dry_run=args.dry_run,
-        unwire=args.unwire
+        unwire=args.unwire,
+        install_shim=not getattr(args, "no_shim", False)
     )
     if args.json:
         print(json.dumps(res, indent=2))
@@ -39,13 +40,46 @@ def cmd_wire_home(args):
         print(f"Muse7 Home: {res['muse7_home']}")
         print(f"Data Dir: {res['data_dir']}")
         print(f"Total Block Bytes: {res['total_block_bytes']} (Within Budget: {res['within_budget']})")
-        if res['backup_dir']:
+        if res.get('backup_dir'):
             print(f"Backup Dir: {res['backup_dir']}")
         for f in res['files']:
             err_msg = f" (Error: {f['error']})" if f['error'] else ""
             backed = " [Backed Up]" if f['backed_up'] else ""
             print(f" - {f['name']}: action={f['action']}, bytes={f['block_bytes']}{backed}{err_msg}")
+        if 'shim' in res:
+            print(f"Shim Status: {res['shim']['status']} | Local: {res['shim']['local_shim']}")
     sys.exit(0 if res["status"] != "ERROR" else 1)
+
+def cmd_update(args):
+    from tools.self_updater import run_self_update, rollback_update
+    if args.rollback:
+        res = rollback_update(
+            muse7_home=Path(args.muse7_home) if args.muse7_home else None,
+            data_dir=Path(args.data_dir) if args.data_dir else None,
+            home_dir=Path(args.home_dir) if args.home_dir else None,
+            no_wire=args.no_wire,
+            install_shim=not args.no_shim
+        )
+    else:
+        res = run_self_update(
+            muse7_home=Path(args.muse7_home) if args.muse7_home else None,
+            data_dir=Path(args.data_dir) if args.data_dir else None,
+            home_dir=Path(args.home_dir) if args.home_dir else None,
+            remote=args.remote,
+            branch=args.branch,
+            check_only=args.check,
+            dry_run=args.dry_run,
+            no_wire=args.no_wire,
+            no_tests=args.no_tests,
+            install_shim=not args.no_shim
+        )
+
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"=== Muse 7 Self-Update ({res['status']}) ===")
+        print(json.dumps(res, indent=2))
+    sys.exit(res.get("exit_code", 0))
 
 def cmd_init(args):
     cfg = load_config()
@@ -380,7 +414,22 @@ def main():
     wh_parser.add_argument("--data-dir", type=str, help="Muse 7 data directory")
     wh_parser.add_argument("--dry-run", action="store_true", help="Dry run without writing files")
     wh_parser.add_argument("--unwire", action="store_true", help="Remove wiring blocks")
+    wh_parser.add_argument("--no-shim", action="store_true", help="Do not install command shim")
     wh_parser.add_argument("--json", action="store_true", help="Output in JSON")
+
+    update_parser = subparsers.add_parser("update", help="Run Muse 7 self-update or check for updates")
+    update_parser.add_argument("--check", action="store_true", help="Check only without updating")
+    update_parser.add_argument("--dry-run", action="store_true", help="Dry run update")
+    update_parser.add_argument("--no-wire", action="store_true", help="Skip home wiring during update")
+    update_parser.add_argument("--no-tests", action="store_true", help="Skip post-update test suite")
+    update_parser.add_argument("--no-shim", action="store_true", help="Skip command shim installation")
+    update_parser.add_argument("--rollback", action="store_true", help="Rollback to previous commit")
+    update_parser.add_argument("--remote", type=str, default="origin", help="Git remote")
+    update_parser.add_argument("--branch", type=str, default="main", help="Git branch")
+    update_parser.add_argument("--home-dir", type=str, help="User home directory")
+    update_parser.add_argument("--muse7-home", type=str, help="Muse 7 home directory")
+    update_parser.add_argument("--data-dir", type=str, help="Muse 7 data directory")
+    update_parser.add_argument("--json", action="store_true", help="Output JSON")
 
     doc_parser = subparsers.add_parser("doctor", help="Run self-healing checks and maintenance")
     doc_parser.add_argument("--fix", action="store_true", help="Apply auto-fixes")
@@ -429,6 +478,8 @@ def main():
 
     if args.subcommand == "wire-home":
         cmd_wire_home(args)
+    elif args.subcommand == "update":
+        cmd_update(args)
     elif args.subcommand == "init":
         cmd_init(args)
     elif args.subcommand == "status":
