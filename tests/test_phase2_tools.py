@@ -128,8 +128,11 @@ class TestPhase2ToolsAndIntegration(unittest.TestCase):
         self.assertEqual(res_init.returncode, 0)
 
         res_status = subprocess.run(["python3", str(ctl_path), "status", "--json"], env=env, capture_output=True, text=True)
-        self.assertEqual(res_status.returncode, 0)
         st_data = json.loads(res_status.stdout)
+        # Exit code encodes the governor decision: 0=ALLOW_PARALLEL,
+        # 2=THROTTLE_WAIT/SERIAL_ONLY, 3=ABORT_PRESSURE (environment-dependent).
+        expected_rc = {"ABORT_PRESSURE": 3, "THROTTLE_WAIT": 2, "SERIAL_ONLY": 2}.get(st_data["action"], 0)
+        self.assertEqual(res_status.returncode, expected_rc)
         self.assertLess(st_data["self_rss_mib"], 40.0)
 
         res_route = subprocess.run(["python3", str(ctl_path), "route", "security", "--json"], env=env, capture_output=True, text=True)
