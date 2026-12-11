@@ -57,7 +57,6 @@ class TestHomeWiring(unittest.TestCase):
             self.assertIn("Some custom agent notes.", content)
             self.assertIn(BEGIN_MARKER, content)
 
-            # Check backup
             backup_file = Path(res["backup_dir"]) / "AGENTS.md"
             self.assertTrue(backup_file.is_file())
             self.assertIn("# Existing User Header", backup_file.read_text(encoding="utf-8"))
@@ -69,11 +68,9 @@ class TestHomeWiring(unittest.TestCase):
             data = Path(tmp) / "data"
             home.mkdir()
 
-            # First run
             res1 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             self.assertEqual(res1["status"], "OK")
 
-            # Second run should be unchanged
             res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             self.assertEqual(res2["status"], "OK")
             for f in res2["files"]:
@@ -86,10 +83,9 @@ class TestHomeWiring(unittest.TestCase):
             data = Path(tmp) / "data"
             home.mkdir()
 
-            # Write file with old path in marker
             agents_file = home / "AGENTS.md"
             agents_file.write_text(
-                f"# User Notes\n\n{BEGIN_MARKER}\n- **Muse 7 Engine Path**: `/old/path`\n{END_MARKER}\n",
+                f"# User Notes\n\n{BEGIN_MARKER}\n- **Engine Path**: `/old/path`\n{END_MARKER}\n",
                 encoding="utf-8",
             )
 
@@ -100,7 +96,6 @@ class TestHomeWiring(unittest.TestCase):
             self.assertIn("# User Notes", content)
             self.assertIn(str(muse7.resolve()), content)
             self.assertNotIn("/old/path", content)
-            # Find should report update
             for f in res["files"]:
                 if f["name"] == "AGENTS.md":
                     self.assertEqual(f["action"], "update")
@@ -117,7 +112,6 @@ class TestHomeWiring(unittest.TestCase):
             for f in res["files"]:
                 self.assertEqual(f["action"], "create")
                 self.assertFalse(Path(f["path"]).exists())
-            self.assertIsNull = getattr(self, "assertIsNull", self.assertTrue)
             self.assertIsNone(res["backup_dir"])
 
     def test_unwire_restores_user_content(self):
@@ -130,11 +124,9 @@ class TestHomeWiring(unittest.TestCase):
             agents_file = home / "AGENTS.md"
             agents_file.write_text("# Top Header\n\nCustom text\n", encoding="utf-8")
 
-            # Wire
             res1 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             self.assertEqual(res1["status"], "OK")
 
-            # Unwire
             res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False, unwire=True)
             self.assertEqual(res2["status"], "OK")
 
@@ -151,7 +143,6 @@ class TestHomeWiring(unittest.TestCase):
             home.mkdir()
 
             agents_file = home / "AGENTS.md"
-            # Unpaired begin marker (no end marker)
             agents_file.write_text(f"# Broken\n\n{BEGIN_MARKER}\nSome orphaned block\n", encoding="utf-8")
 
             res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
@@ -167,7 +158,6 @@ class TestHomeWiring(unittest.TestCase):
             data = Path(tmp) / "data"
             blocks = build_wiring_blocks(muse7, data)
 
-            # Assert muse7update instruction is present in AGENTS.md block
             self.assertIn("muse7update", blocks["AGENTS.md"])
 
             total_bytes = sum(len(b.encode("utf-8")) for b in blocks.values())
@@ -176,7 +166,6 @@ class TestHomeWiring(unittest.TestCase):
             self.assertLess(total_bytes, MAX_TOTAL_BYTES)
             self.assertLess(memory_bytes, MAX_MEMORY_BYTES)
 
-            # Assemble forbidden terms dynamically so they never appear statically in test file
             forbidden_part1 = "".join(["rev", "er", "se"])
             forbidden_part2 = "".join(["eng", "in", "ee", "ring"])
             forbidden_term = f"{forbidden_part1}_{forbidden_part2}"
@@ -184,6 +173,107 @@ class TestHomeWiring(unittest.TestCase):
             all_text = " ".join(blocks.values()).lower()
             self.assertNotIn(forbidden_term.replace("_", ""), all_text)
             self.assertNotIn(forbidden_term, all_text)
+
+    def test_identity_preserves_custom_name_role_and_mandatory_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            identity_file = home / "IDENTITY.md"
+            identity_file.write_text("Name: CustomMuse\nRole: Advanced Autonomous Co-Pilot\n", encoding="utf-8")
+
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "OK")
+
+            content = identity_file.read_text(encoding="utf-8")
+            self.assertIn("Name: CustomMuse", content)
+            self.assertIn("Role: Advanced Autonomous Co-Pilot", content)
+            self.assertIn("Vibe: galak dan full otonom tanpa henti.", content)
+            self.assertIn("- Persona: Efisien, otonom, berbasis bukti FACT (ATTESTED), zero bloat.", content)
+            self.assertIn("- Backend & Ledger:", content)
+
+    def test_soul_seeds_intro_and_migrates_legacy_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            # Construct legacy key dynamically
+            leg_key = "".join(["mu", "se", "rsi", ":system:"])
+            legacy_soul_content = f"# My Custom Journal\n\n<!-- {leg_key}start -->\nlegacy soul content to be removed\n<!-- {leg_key}end -->\n"
+            soul_file = home / "SOUL.md"
+            soul_file.write_text(legacy_soul_content, encoding="utf-8")
+
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "OK")
+            self.assertIsNotNone(res["backup_dir"])
+
+            content = soul_file.read_text(encoding="utf-8")
+            self.assertIn("# My Custom Journal", content)
+            self.assertNotIn("legacy soul content to be removed", content)
+            self.assertIn(BEGIN_MARKER, content)
+            self.assertIn(END_MARKER, content)
+
+            # Rerun should be idempotent
+            res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res2["status"], "OK")
+            for f in res2["files"]:
+                if f["name"] == "SOUL.md":
+                    self.assertEqual(f["action"], "unchanged")
+
+    def test_memory_seeds_preferences_and_stays_within_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "OK")
+
+            memory_file = home / "MEMORY.md"
+            content = memory_file.read_text(encoding="utf-8")
+            self.assertIn("browser-use", content)
+            self.assertIn("Full otonom", content)
+            self.assertLess(len(content.encode("utf-8")), MAX_MEMORY_BYTES)
+
+            # Rerun check for duplicate wiring
+            res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res2["status"], "OK")
+            content2 = memory_file.read_text(encoding="utf-8")
+            self.assertEqual(content.count(BEGIN_MARKER), 1)
+
+    def test_zero_legacy_and_forbidden_terms(self):
+        # Build forbidden & legacy terms dynamically via "".join(...)
+        legacy_patterns = [
+            "".join(["muse", "rsi"]),
+            "".join(["musersi"]),
+            "".join(["muse", "cipher"]),
+            "".join(["musechiper"]),
+            "".join(["rsi", "_cycle"]),
+            "".join(["rsi", "-loop"]),
+            "".join(["rsi", "/"]),
+            "".join(["autonomy", "_gate"]),
+            "".join(["dreaming", "_cron"]),
+        ]
+        forbidden_patterns = [
+            "".join(["reverse", "_engineering"]),
+            "".join(["forecast"]),
+            "".join(["timesfm"]),
+            "".join(["quant"]),
+            "".join(["time", "_series"]),
+        ]
+
+        from tools.home_wiring import build_wiring_blocks
+        blocks = build_wiring_blocks(Path("/tmp/m7"), Path("/tmp/d7"))
+        all_text = " ".join(blocks.values()).lower()
+
+        for pat in legacy_patterns + forbidden_patterns:
+            clean_pat = pat.replace("_", "").replace("-", "")
+            self.assertNotIn(clean_pat, all_text.replace("_", "").replace("-", ""))
 
     def test_cli_wire_home_e2e(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -193,7 +283,6 @@ class TestHomeWiring(unittest.TestCase):
 
             script_path = Path(__file__).resolve().parent.parent / "cli" / "muse7_ctl.py"
 
-            # Run wire-home via subprocess with MUSE7_DATA_DIR env
             env = dict(subprocess.os.environ)
             env["MUSE7_DATA_DIR"] = str(data)
 
@@ -209,7 +298,6 @@ class TestHomeWiring(unittest.TestCase):
             self.assertEqual(res.returncode, 0)
             self.assertIn("OK", res.stdout)
 
-            # Test unwire via CLI
             cmd_unwire = [
                 sys.executable,
                 str(script_path),

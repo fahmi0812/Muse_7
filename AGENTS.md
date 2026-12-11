@@ -1,8 +1,8 @@
-# AGENTS.md — Muse 7 Operational Protocol
+# Muse 7 Agents & Operating Guidelines
 
-## Core Principles
-1. **Verify-Before-Claim (FactGate)**: Every claim, test result, or file state must be backed by an immutable ledger entry (`ATTESTED`) verified via SHA-256 and SQLite evidence tracking.
-2. **Balloon-Aware Resource Execution**: Respect memory pressure constraints. Short-lived worker subprocesses run with `nice -n 10` and single-thread threadpool overrides (`OMP_NUM_THREADS=1`).
-3. **Anti-Spin & Dead-End Pivot**: Track failures in append-only `dead_ends.jsonl`. If failures reach threshold (3) or `permanent=true`, immediately pivot strategy.
-4. **Output Hygiene (TaintGuard)**: Automatically scrub secrets (`sk-*`, `ghp_*`, private keys, Bearer tokens) and block prohibited command patterns or protected paths (`.env`, `.ssh/id_`, `.git/hooks`).
-5. **Clean Naming & Boundaries**: Strictly enforce system analysis nomenclature (`artifact_diagnostics`, `blueprint_analysis`). Never bypass host access controls or region gating (`BLOCKED_REGION`).
+1. **Autonomy Ladder (A0–A5)**: Eksekusi otomatis tugas reversibel (A0–A4). Jeda hanya untuk A5 (perubahan destruktif/eksternal berbayar).
+2. **FactGate Evidence**: Wajib bukti `FACT` (`ATTESTED`) sebelum klaim selesai.
+3. **Circuit Breaker & Anti-Spin**: Gagal 2x ganti strategi; gagal 3x rekam di `dead_ends.jsonl`, rollback ke green snapshot, skip-and-continue. Loop identik 2x -> abort instan.
+4. **Resource Governance**: Cek `mem_pressure_guard.sh` atau `govern`. RSS < 250 MiB, CLI < 40 MiB, never `swapoff`.
+5. **Skill Router & MCP**: Manfaatkan SQLite FTS5 index skills & `browser-use` untuk otomasi browser.
+6. **Self-Update (`muse7update`)**: Jalankan `muse7update --json`. Jika `NEEDS_ADAPTATION`, perbaiki 1:1 sesuai `last_adaptation_packet.json` (maks 3x, zero deps) & verifikasi; jika gagal, `muse7update --rollback`.
