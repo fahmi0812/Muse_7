@@ -46,9 +46,11 @@ class TestWave2Hardening(unittest.TestCase):
         self.assertIn("execution_plan", plan)
 
     def test_doctor_readonly_healthy(self):
-        report = run_doctor(fix=True)
-        self.assertIn("overall_status", report)
-        self.assertEqual(report["overall_status"], "HEALTHY")
+        report_fix = run_doctor(fix=True)
+        self.assertEqual(report_fix["overall_status"], "HEALTHY")
+        report_ro = run_doctor(fix=False)
+        self.assertIn("overall_status", report_ro)
+        self.assertEqual(report_ro["overall_status"], "HEALTHY")
 
 if __name__ == "__main__":
     unittest.main()

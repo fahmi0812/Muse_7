@@ -20,18 +20,26 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
     if cfg is None:
         cfg = load_config()
 
+    checks: Dict[str, Any] = {}
+    actions_taken: List[str] = []
+    fixes_applied = actions_taken
+    overall_status = "HEALTHY"
+
     if fix:
         try:
             db_path = cfg.db_path
             store = MemoryStore(db_path)
             store.init_schema()
+            actions_taken.append("Initialized MemoryStore schema and WAL mode")
 
             custom_skills = cfg.home / "custom-skills"
             router = SkillRouter(db_path, cfg.synonyms_path)
             router.build_index(custom_skills)
+            actions_taken.append("Rebuilt SkillRouter index")
 
             cap_reg = CapabilityRegistry(db_path)
             cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
+            actions_taken.append("Probed and updated CapabilityRegistry status")
 
             reaper = ResourceReaper(cfg.data_dir)
             reaper.reap(max_age_seconds=60.0)
@@ -42,8 +50,8 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
                         try:
                             if subf.stat().st_mtime < (time.time() - 60.0):
                                 subf.unlink(missing_ok=True)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            fixes_applied.append(f"FAILED: tmp cleanup {subf.name}: {exc}")
 
             try:
                 store.prune_expired()
@@ -57,6 +65,7 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
             compact_after = memory_cfg.get("compact_after_hours", 24.0)
             compact_threshold = memory_cfg.get("compact_active_threshold", 100)
             store.maybe_auto_compact(active_threshold=compact_threshold, older_than_hours=compact_after)
+            actions_taken.append("Reaped temporary resources and compacted sessions")
 
             dead_ends_path = cfg.dead_ends_path
             if dead_ends_path.exists() and dead_ends_path.is_dir():
@@ -64,22 +73,9 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
             dead_ends_path.parent.mkdir(parents=True, exist_ok=True)
             if not dead_ends_path.exists():
                 dead_ends_path.touch(exist_ok=True)
+            actions_taken.append("Ensured dead_ends path exists as regular file")
         except Exception as exc:
             fixes_applied.append(f"FAILED: doctor fix routine failed: {exc}")
-
-    checks: Dict[str, Any] = {}
-    actions_taken: List[str] = []
-    fixes_applied = actions_taken
-    overall_status = "HEALTHY"
-
-    if fix:
-        actions_taken.extend([
-            "Initialized MemoryStore schema and WAL mode",
-            "Rebuilt SkillRouter index",
-            "Probed and updated CapabilityRegistry status",
-            "Reaped temporary resources and compacted sessions",
-            "Ensured dead_ends path exists as regular file"
-        ])
 
     gov = ResourceGovernor(cfg.get_resource_limits())
     decision = gov.evaluate()
@@ -161,7 +157,7 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
     if fix:
         caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
     else:
-        caps_probe = cap_reg.get_persisted_status()
+        caps_probe = cap_reg.get_summary()
         if not caps_probe:
             caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
     
