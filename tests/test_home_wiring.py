@@ -323,6 +323,59 @@ class TestHomeWiring(unittest.TestCase):
         self.assertIn("unwire", hints_wire)
         self.assertIn("return", hints_wire)
 
+    def test_assertions_requirements_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            muse7 = Path(tmp) / "muse7"
+            data = Path(tmp) / "data"
+            home.mkdir()
+
+            # 1. On empty home: seed prefix present in SOUL.md, NOT in others
+            res = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res["status"], "OK")
+            soul_text = (home / "SOUL.md").read_text(encoding="utf-8")
+            self.assertIn("You're not a chatbot. You're becoming someone.", soul_text)
+            for other_name in ["AGENTS.md", "IDENTITY.md", "MEMORY.md"]:
+                other_text = (home / other_name).read_text(encoding="utf-8")
+                self.assertNotIn("You're not a chatbot. You're becoming someone.", other_text)
+
+            # 2. Existing empty/whitespace SOUL.md gets seeded
+            soul_path = home / "SOUL.md"
+            soul_path.write_text("   \n\n  ", encoding="utf-8")
+            res2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res2["status"], "OK")
+            soul_text2 = soul_path.read_text(encoding="utf-8")
+            self.assertIn("You're not a chatbot. You're becoming someone.", soul_text2)
+
+            # 3. SOUL.md contains DeadEndTracker
+            self.assertIn("DeadEndTracker", soul_text2)
+
+            # 4. IDENTITY.md contains exact backend & ledger line without backticks
+            identity_text = (home / "IDENTITY.md").read_text(encoding="utf-8")
+            expected_identity_line = f"- Backend & Ledger: {muse7.resolve()} | Ledger: {data.resolve()}/muse7.db."
+            self.assertIn(expected_identity_line, identity_text)
+            self.assertNotIn(f"- Backend & Ledger: `{muse7.resolve()}`", identity_text)
+
+            # 5. Legacy SOUL.md migration: run 1 returns action == "migrate", run 2 returns action == "unchanged"
+            soul_path.write_text("<!-- MUSE-RSI:SYSTEM:START -->\nlegacy block\n<!-- MUSE-RSI:SYSTEM:END -->\n", encoding="utf-8")
+            res_mig1 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            soul_entry1 = next(f for f in res_mig1["files"] if f["name"] == "SOUL.md")
+            self.assertEqual(soul_entry1["action"], "migrate")
+
+            res_mig2 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            soul_entry2 = next(f for f in res_mig2["files"] if f["name"] == "SOUL.md")
+            self.assertEqual(soul_entry2["action"], "unchanged")
+
+            # 6. Legacy + unpaired BEGIN_MARKER returns error, backed_up == False, file on disk unchanged
+            bad_content = f"Some header\n{BEGIN_MARKER}\nUnpaired block\n"
+            soul_path.write_text(bad_content, encoding="utf-8")
+            res_err = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
+            self.assertEqual(res_err["status"], "ERROR")
+            soul_entry_err = next(f for f in res_err["files"] if f["name"] == "SOUL.md")
+            self.assertEqual(soul_entry_err["action"], "error")
+            self.assertFalse(soul_entry_err["backed_up"])
+            self.assertEqual(soul_path.read_text(encoding="utf-8"), bad_content)
+
 
 if __name__ == "__main__":
     unittest.main()
