@@ -96,7 +96,7 @@ fi
 # 3. chmod +x for hooks/*.sh, cli/*.py, scripts/*.sh (unless --dry-run)
 if [[ $DRY_RUN -eq 0 ]]; then
     find "$TARGET_DIR/hooks" -name "*.sh" -exec chmod +x {} + 2>/dev/null || true
-    find "$TARGET_DIR/cli" -name "*.py" -exec chmod +x {} + 2>/dev/null || true
+    find "$TARGET_DIR/cli" -name "*.py" ! -name "__init__.py" -exec chmod +x {} + 2>/dev/null || true
     find "$TARGET_DIR/scripts" -name "*.sh" -exec chmod +x {} + 2>/dev/null || true
     echo "[DEPLOY] Executable permissions set on hooks, cli, and scripts."
 fi
