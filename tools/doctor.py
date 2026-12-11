@@ -34,11 +34,11 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
 
             custom_skills = cfg.home / "custom-skills"
             router = SkillRouter(db_path, cfg.synonyms_path)
-            router.build_index(custom_skills)
+            router.build_index(cfg.skills_dir, cfg.user_skills_dir, cfg.catalog_path)
             actions_taken.append("Rebuilt SkillRouter index")
 
             cap_reg = CapabilityRegistry(db_path)
-            cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
+            cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]), user_skills_dir=cfg.user_skills_dir)
             actions_taken.append("Probed and updated CapabilityRegistry status")
 
             reaper = ResourceReaper(cfg.data_dir)
@@ -155,11 +155,11 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
 
     cap_reg = CapabilityRegistry(db_path)
     if fix:
-        caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
+        caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]), user_skills_dir=cfg.user_skills_dir)
     else:
         caps_probe = cap_reg.get_summary()
         if not caps_probe:
-            caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
+            caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]), user_skills_dir=cfg.user_skills_dir)
     
     bwrap_path = shutil.which("bwrap")
     gh_status = "NOT_CHECKED"

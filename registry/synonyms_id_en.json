@@ -38,5 +38,29 @@
   "skill_authoring": {
     "en": ["forge", "skill", "authoring", "slug", "validator", "custom", "metadata", "schema", "instruction"],
     "id": ["pembuatan", "keterampilan", "keahlian", "slug", "validator", "skema", "instruksi", "kustom", "perancangan"]
+  },
+  "devops_systems": {
+    "en": ["devops", "linux", "systemd", "docker", "container", "ssh", "tls", "nginx", "network", "server", "shell"],
+    "id": ["server", "jaringan", "sistem", "kontainer", "layanan", "infrastruktur", "skrip", "proses"]
+  },
+  "mobile_android": {
+    "en": ["android", "mobile", "kotlin", "flutter", "apk", "adb", "gradle", "ios", "app"],
+    "id": ["seluler", "ponsel", "aplikasi", "android", "perangkat"]
+  },
+  "data_rag": {
+    "en": ["rag", "retrieval", "embedding", "chunk", "chunking", "fts5", "sqlite", "index", "knowledge", "dataset"],
+    "id": ["pencarian", "indeks", "potongan", "pengetahuan", "basisdata", "ekstraksi", "data"]
+  },
+  "seo_growth": {
+    "en": ["seo", "sitemap", "metadata", "ranking", "keyword", "backlink", "opengraph", "cwv", "marketing"],
+    "id": ["optimasi", "kata", "kunci", "peringkat", "pemasaran", "trafik", "pencarian"]
+  },
+  "3d_blender_video": {
+    "en": ["3d", "blender", "threejs", "webgl", "mesh", "shader", "scene", "remotion", "spatial"],
+    "id": ["tiga", "dimensi", "model", "adegan", "render", "animasi", "video"]
+  },
+  "pentest_osint": {
+    "en": ["pentest", "osint", "recon", "scanner", "hardening", "cve", "exploit", "compliance"],
+    "id": ["uji", "penetrasi", "intelijen", "pemindaian", "penguatan", "keamanan"]
   }
 }

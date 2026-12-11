@@ -373,6 +373,21 @@ def run_self_update(
             }
         # Refresh permissions & wire/shim without touching last_update_state.json
         _refresh_permissions(resolved_muse)
+        try:
+            init_env = dict(os.environ)
+            init_env["MUSE7_HOME"] = str(resolved_muse)
+            init_env["MUSE7_DATA_DIR"] = str(resolved_data)
+            subprocess.run(
+                [sys.executable, str(resolved_muse / "cli" / "muse7_ctl.py"), "init", "--json"],
+                cwd=str(resolved_muse),
+                env=init_env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=30,
+                check=False,
+            )
+        except Exception:
+            pass
         wiring_res = {} if no_wire else wire_home_files(resolved_home, resolved_muse, resolved_data, dry_run=False, install_shim=False)
         shim_res = {} if not install_shim else install_command_shim(resolved_muse, resolved_home, dry_run=False)
         return {

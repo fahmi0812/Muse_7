@@ -35,7 +35,7 @@ class TestCliAndHooksE2E(unittest.TestCase):
         self.assertLess(data["self_rss_mib"], 40.0)
 
     def test_cli_route(self):
-        res_rt = subprocess.run(["python3", str(self.ctl_path), "route", "artifact diagnostics binary APK", "--top", "5", "--json"], env=self.env, capture_output=True, text=True)
+        res_rt = subprocess.run(["python3", str(self.ctl_path), "route", "artifact blueprint diagnostics binary APK", "--top", "5", "--json"], env=self.env, capture_output=True, text=True)
         self.assertEqual(res_rt.returncode, 0)
         data = json.loads(res_rt.stdout)
         self.assertGreater(len(data), 0)

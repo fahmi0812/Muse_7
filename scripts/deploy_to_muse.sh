@@ -164,8 +164,11 @@ fi
 if [[ $DRY_RUN -eq 0 ]] && [[ $LOCAL_CHECK -eq 0 ]]; then
     CTL_PY="$TARGET_DIR/cli/muse7_ctl.py"
     if [[ -f "$CTL_PY" ]]; then
+        echo "[DEPLOY] Initializing SQLite FTS5 skill index & capability registry..."
+        MUSE7_HOME="$TARGET_DIR" python3 "$CTL_PY" init --json || echo "[DEPLOY] Init step reported a warning."
+
         echo "[DEPLOY] Running post-deploy health check via doctor..."
-        python3 "$CTL_PY" doctor --json || echo "[DEPLOY] Doctor check reported non-healthy status."
+        MUSE7_HOME="$TARGET_DIR" python3 "$CTL_PY" doctor --json || echo "[DEPLOY] Doctor check reported non-healthy status."
         
         if [[ $WIRE_HOME -eq 1 ]]; then
             echo "[DEPLOY] Running wire-home integration..."

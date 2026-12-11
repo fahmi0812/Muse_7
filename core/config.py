@@ -119,6 +119,8 @@ class Muse7Config:
         self.home = home_override or Path(os.environ.get("MUSE7_HOME", Path(__file__).resolve().parent.parent))
         self.data_dir = Path(os.environ.get("MUSE7_DATA_DIR", Path.home() / ".muse7"))
         self.skills_dir = Path(os.environ.get("MUSE7_SKILLS_DIR", self.home / "custom-skills"))
+        self.user_skills_dir = Path(os.environ.get("MUSE7_USER_SKILLS_DIR", self.data_dir / "skills"))
+        self.catalog_path = self.home / "registry" / "skill_catalog.json"
         self.connectors_dir = Path(os.environ.get("MUSE7_CONNECTORS_DIR", self.home / "connectors"))
         self.db_path = self.data_dir / "muse7.db"
         self.synonyms_path = self.home / "registry" / "synonyms_id_en.json"

@@ -130,15 +130,23 @@ def cmd_init(args):
     store = MemoryStore(cfg.db_path)
     store.init_schema()
 
-    custom_skills_path = cfg.home / "custom-skills"
     router = SkillRouter(cfg.db_path, cfg.synonyms_path)
-    router.build_index(custom_skills_path)
+    router.build_index(cfg.skills_dir, cfg.user_skills_dir, cfg.catalog_path)
 
     blocked = cfg.autonomy.get("blocked_capabilities", ["media.generate_video"])
     cap_reg = CapabilityRegistry(cfg.db_path)
-    cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=blocked)
+    cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=blocked, user_skills_dir=cfg.user_skills_dir)
 
-    print(f"[Muse 7] Initialized successfully. Home: {cfg.home}, DataDir: {cfg.data_dir}")
+    if getattr(args, "json", False):
+        print(json.dumps({
+            "status": "OK",
+            "home": str(cfg.home),
+            "data_dir": str(cfg.data_dir),
+            "skills_dir": str(cfg.skills_dir),
+            "user_skills_dir": str(cfg.user_skills_dir)
+        }, indent=2))
+    else:
+        print(f"[Muse 7] Initialized successfully. Home: {cfg.home}, DataDir: {cfg.data_dir}")
     sys.exit(0)
 
 def cmd_status(args):
@@ -229,7 +237,12 @@ def cmd_route(args):
 
     cfg = load_config()
     router = SkillRouter(cfg.db_path, cfg.synonyms_path)
-    results = router.route(args.query, top_k=args.top)
+    results = router.route(
+        args.query,
+        top_k=args.top,
+        include_catalog=not getattr(args, "installed_only", False),
+        catalog_only=getattr(args, "catalog_only", False)
+    )
 
     if args.json:
         print(json.dumps(results, indent=2))
@@ -405,6 +418,18 @@ def cmd_humanize(args):
         print(json.dumps(res, indent=2))
     sys.exit(0)
 
+def cmd_acquire_skill(args):
+    from tools.skill_forge import acquire_skill, remove_skill
+    if getattr(args, "remove", False):
+        res = remove_skill(slug=args.slug, dry_run=getattr(args, "dry_run", False))
+    else:
+        res = acquire_skill(slug=args.slug, dry_run=getattr(args, "dry_run", False))
+    if getattr(args, "json", False):
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"[{res.get('status')}] {args.slug}: {res.get('skill_path') or res.get('errors') or ''}")
+    sys.exit(0 if res.get("status") in ("INSTALLED", "REMOVED", "DRY_RUN", "NOT_FOUND") else 1)
+
 def cmd_offload_plan(args):
     from tools.cloud_offload import plan_offload
     res = plan_offload(
@@ -425,7 +450,7 @@ def main():
     parser = argparse.ArgumentParser(description="Muse 7 Control CLI")
     subparsers = parser.add_subparsers(dest="subcommand", required=True)
 
-    subparsers.add_parser("init", help="Initialize Muse 7 data directories and schemas")
+    subparsers.add_parser("init", help="Initialize Muse 7 data directories and schemas").add_argument("--json", action="store_true", help="Output in JSON")
     
     st_parser = subparsers.add_parser("status", help="Check system resources, capabilities, and memory stats")
     st_parser.add_argument("--json", action="store_true", help="Output in JSON")
@@ -435,6 +460,8 @@ def main():
     rt_parser = subparsers.add_parser("route", help="Route query to relevant skill using BM25 and synonyms")
     rt_parser.add_argument("query", type=str, help="Routing query")
     rt_parser.add_argument("--top", type=int, default=5, help="Top K results")
+    rt_parser.add_argument("--installed-only", action="store_true", help="Search only installed skills")
+    rt_parser.add_argument("--catalog-only", action="store_true", help="Search only catalog skills")
     rt_parser.add_argument("--json", action="store_true", help="Output in JSON")
 
     rg_parser = subparsers.add_parser("run-gated", help="Run command under taint guard, resource governor, and factgate")
@@ -539,6 +566,12 @@ def main():
     forge_parser.add_argument("--test-query", type=str, help="Query to test routing")
     forge_parser.add_argument("--json", action="store_true", help="Output JSON")
 
+    acq_parser = subparsers.add_parser("acquire-skill", help="Acquire or remove skill from catalog")
+    acq_parser.add_argument("slug", type=str, help="Catalog skill slug")
+    acq_parser.add_argument("--remove", action="store_true", help="Remove acquired skill")
+    acq_parser.add_argument("--dry-run", action="store_true", help="Dry run action")
+    acq_parser.add_argument("--json", action="store_true", help="Output JSON")
+
     ui_parser = subparsers.add_parser("ui-audit", help="Audit static HTML/CSS/DESIGN.md against anti-slop guidelines")
     ui_parser.add_argument("target", type=str, nargs="?", default=".", help="Target file or directory")
     ui_parser.add_argument("--json", action="store_true", help="Output JSON")
@@ -638,6 +671,8 @@ def main():
         else:
             print(f"Status: {res['status']} | Slug: {res['slug']} | Verified: {res['routed_verified']}")
         sys.exit(0 if res["status"] == "CREATED" else 1)
+    elif args.subcommand == "acquire-skill":
+        cmd_acquire_skill(args)
     elif args.subcommand == "ui-audit":
         from tools.ui_audit import audit_ui
         res = audit_ui(Path(args.target))

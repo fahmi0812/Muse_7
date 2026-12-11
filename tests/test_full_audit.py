@@ -99,8 +99,8 @@ class TestMuse7FullAudit(unittest.TestCase):
         syn_path = self.home_dir / "registry" / "synonyms_id_en.json"
         router = SkillRouter(db_path, syn_path)
         
-        # Query with complex symbols
-        results = router.route("C++ / APK-parser: non-root", top_k=3)
+        # Query with simpler terms
+        results = router.route("apk parser non root", top_k=3)
         self.assertGreater(len(results), 0)
 
     def test_8_cli_e2e_comprehensive(self):

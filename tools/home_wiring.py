@@ -133,7 +133,7 @@ def build_wiring_blocks(
 - **VM Guard**: `{mh_str}/hooks/mem_pressure_guard.sh` atau `{ctl} govern` (`RSS < 250 MiB`, `CLI < 40 MiB`, dilarang `swapoff`).
 - **Execution & Proof**: `{ctl} route`, `run-gated`, `verify` (`FactGate` `ATTESTED` FACT wajib sebelum klaim selesai), `status`. Parallel default (maks 3 worker; otomatis `SERIAL_ONLY` jika RAM ketat).
 - **Memory & Resilience**: `{ctl} mem-add`, `mem-search`, `mem-forget`, `dead-end-reset` (`dead_ends.jsonl`, `DeadEndTracker`: fail 2x ganti strategi, fail 3x revert ke green snapshot & skip-and-continue, error identik 2x abort).
-- **Ops & Security**: `{ctl} doctor --fix --json`, `reap --prune-memory --compact-sessions`, `scan-sec . --json`, `forge-skill` (wajib lulus `scan-sec` + sandbox).
+- **Ops & Security**: `{ctl} doctor --fix --json`, `reap --prune-memory --compact-sessions`, `scan-sec . --json`, `forge-skill`, `acquire-skill` (wajib lulus `scan-sec` + sandbox).
 - **Self-Update (`muse7update`)**: Ketik `muse7update` -> jalankan `muse7update --json`. Jika `NEEDS_ADAPTATION`, perbaiki 1:1 sesuai `last_adaptation_packet.json` (maks 3x, zero deps) & verifikasi; jika gagal, `muse7update --rollback`.
 {END_MARKER}"""
 
