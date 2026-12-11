@@ -24,6 +24,7 @@ def build_wiring_blocks(muse7_home: Path, data_dir: Path) -> Dict[str, str]:
     agents_content = f"""{BEGIN_MARKER}
 - **Muse 7 Engine Path**: `{mh_str}`
 - **Muse 7 Data Path**: `{dd_str}`
+- **Self-Update (`muse7update`)**: Jika user ketik `muse7update`, jalankan `muse7update --json` (fallback `python3 {muse7_home}/cli/muse7_ctl.py update --json`). Jika `NEEDS_ADAPTATION`, perbaiki 1:1 sesuai `adaptation_packet` (max 3x, zero deps) & verifikasi; jika gagal, `muse7update --rollback`.
 - **Operations & Governance**: Check `mem_pressure_guard.sh` or run `muse7_ctl.py govern` before heavy tasks. Use `route` & `run-gated`. FactGate FACT only (`verify`), anti-spin 3x fail -> pivot (`dead_ends.jsonl`), RSS `< 250 MiB`, patuh batas host/sandbox/balloon, never run `swapoff`.
 {END_MARKER}"""
 

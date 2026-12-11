@@ -117,7 +117,10 @@ if [[ $DRY_RUN -eq 0 ]]; then
             if ln -s "$TARGET_DIR/scripts/muse7update" "$LOCAL_SHIM" 2>/dev/null; then
                 echo "[DEPLOY] Symlinked local shim at $LOCAL_SHIM"
             else
-                cp "$TARGET_DIR/scripts/muse7update" "$LOCAL_SHIM"
+                cat <<EOF > "$LOCAL_SHIM"
+#!/usr/bin/env bash
+exec "$TARGET_DIR/scripts/muse7update" "\$@"
+EOF
                 chmod +x "$LOCAL_SHIM"
                 echo "[DEPLOY] Installed wrapper local shim at $LOCAL_SHIM"
             fi
@@ -136,6 +139,13 @@ if [[ $DRY_RUN -eq 0 ]]; then
                 rm -f "$GLOBAL_SHIM" 2>/dev/null || true
                 if ln -s "$TARGET_DIR/scripts/muse7update" "$GLOBAL_SHIM" 2>/dev/null; then
                     echo "[DEPLOY] Symlinked global shim at $GLOBAL_SHIM"
+                else
+                    cat <<EOF > "$GLOBAL_SHIM"
+#!/usr/bin/env bash
+exec "$TARGET_DIR/scripts/muse7update" "\$@"
+EOF
+                    chmod +x "$GLOBAL_SHIM"
+                    echo "[DEPLOY] Installed wrapper global shim at $GLOBAL_SHIM"
                 fi
             fi
         fi

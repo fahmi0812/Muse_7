@@ -298,6 +298,19 @@ class TestBad(unittest.TestCase):
         local_shim = Path(shim_res["local_shim"])
         self.assertTrue(local_shim.exists())
 
+        # Assert running run_self_update with install_shim=False does NOT create or update the shim
+        local_shim.unlink(missing_ok=True)
+        self.assertFalse(local_shim.exists())
+        run_self_update(
+            muse7_home=self.repo_dir,
+            data_dir=self.data_dir,
+            home_dir=self.home,
+            check_only=False,
+            install_shim=False,
+            no_wire=False
+        )
+        self.assertFalse(local_shim.exists())
+
         cli_py = self.repo_dir / "cli" / "muse7_ctl.py"
         env = dict(os.environ)
         env["MUSE7_HOME"] = str(self.repo_dir)

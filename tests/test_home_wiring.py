@@ -167,6 +167,9 @@ class TestHomeWiring(unittest.TestCase):
             data = Path(tmp) / "data"
             blocks = build_wiring_blocks(muse7, data)
 
+            # Assert muse7update instruction is present in AGENTS.md block
+            self.assertIn("muse7update", blocks["AGENTS.md"])
+
             total_bytes = sum(len(b.encode("utf-8")) for b in blocks.values())
             memory_bytes = len(blocks["MEMORY.md"].encode("utf-8"))
 
