@@ -105,6 +105,13 @@ def scan_path(target: Path, max_files: int = 500) -> dict[str, Any]:
 
         # 2. Read file content for static checks
         try:
+            st = fp.stat()
+            if st.st_size > 5 * 1024 * 1024:
+                continue
+            with open(fp, "rb") as f:
+                header = f.read(4096)
+            if b"\x00" in header:
+                continue
             content = fp.read_text(encoding="utf-8", errors="ignore")
         except Exception:
             continue

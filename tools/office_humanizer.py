@@ -24,7 +24,10 @@ def extract_text(path: Path) -> dict[str, Any]:
         try:
             with zipfile.ZipFile(target, "r") as zf:
                 if "word/document.xml" in zf.namelist():
-                    xml_content = zf.read("word/document.xml")
+                    info = zf.getinfo("word/document.xml")
+                    if info.file_size > 20 * 1024 * 1024:
+                        raise ValueError("Oversized document.xml entry (>20MB) in zip archive.")
+                    xml_content = zf.read(info)
                     root = ET.fromstring(xml_content)
                     # Namespace aware or text extraction
                     texts = []
@@ -41,7 +44,10 @@ def extract_text(path: Path) -> dict[str, Any]:
                 slide_texts = []
                 for name in zf.namelist():
                     if name.startswith("ppt/slides/slide") and name.endswith(".xml"):
-                        xml_content = zf.read(name)
+                        info = zf.getinfo(name)
+                        if info.file_size > 20 * 1024 * 1024:
+                            continue
+                        xml_content = zf.read(info)
                         root = ET.fromstring(xml_content)
                         for elem in root.iter():
                             if elem.tag.endswith("t") and elem.text:
@@ -55,11 +61,13 @@ def extract_text(path: Path) -> dict[str, Any]:
             with zipfile.ZipFile(target, "r") as zf:
                 sheet_texts = []
                 if "xl/sharedStrings.xml" in zf.namelist():
-                    xml_content = zf.read("xl/sharedStrings.xml")
-                    root = ET.fromstring(xml_content)
-                    for elem in root.iter():
-                        if elem.tag.endswith("t") and elem.text:
-                            sheet_texts.append(elem.text)
+                    info = zf.getinfo("xl/sharedStrings.xml")
+                    if info.file_size <= 20 * 1024 * 1024:
+                        xml_content = zf.read(info)
+                        root = ET.fromstring(xml_content)
+                        for elem in root.iter():
+                            if elem.tag.endswith("t") and elem.text:
+                                sheet_texts.append(elem.text)
                 text = "\n".join(sheet_texts)
                 metadata["shared_strings_count"] = len(sheet_texts)
         except Exception as e:

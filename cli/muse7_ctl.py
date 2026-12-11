@@ -11,16 +11,55 @@ muse7_root = script_dir.parent
 if str(muse7_root) not in sys.path:
     sys.path.insert(0, str(muse7_root))
 
-from core.config import load_config
-from core.resource_governor import ResourceGovernor
-from core.resource_reaper import ResourceReaper
-from core.wave_coordinator import WaveCoordinator, WaveTask
-from core.factgate import FactGate
-from core.taint_guard import TaintGuard
-from core.dead_ends import DeadEndTracker
-from memory.ledger_fts5 import MemoryStore
-from registry.capability_registry import CapabilityRegistry
-from registry.skill_router import SkillRouter
+def cmd_mem_add(args):
+    from core.config import load_config
+    from memory.ledger_fts5 import MemoryStore
+    cfg = load_config()
+    store = MemoryStore(cfg.db_path)
+    eid = store.add_entry(category=args.category, content=args.content, ttl_hours=args.ttl_hours)
+    if args.json:
+        print(json.dumps({"status": "ADDED", "entry_id": eid}, indent=2))
+    else:
+        print(f"Memory entry added successfully: {eid}")
+    sys.exit(0)
+
+def cmd_mem_search(args):
+    from core.config import load_config
+    from memory.ledger_fts5 import MemoryStore
+    cfg = load_config()
+    store = MemoryStore(cfg.db_path)
+    results = store.search(args.query, limit=args.limit)
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        print(f"=== Memory Search: '{args.query}' ===")
+        for r in results:
+            print(f"- [{r.get('category', 'unknown')}] {r.get('entry_id')}: {r.get('content')[:100]}")
+    sys.exit(0)
+
+def cmd_mem_forget(args):
+    from core.config import load_config
+    from memory.ledger_fts5 import MemoryStore
+    cfg = load_config()
+    store = MemoryStore(cfg.db_path)
+    count = store.prune_expired(hard_delete_older_than_hours=args.hard_delete_hours)
+    if args.json:
+        print(json.dumps({"status": "PRUNED", "pruned_count": count}, indent=2))
+    else:
+        print(f"Pruned / expired entries processed: {count}")
+    sys.exit(0)
+
+def cmd_dead_end_reset(args):
+    from core.config import load_config
+    from core.dead_ends import DeadEndTracker
+    cfg = load_config()
+    tracker = DeadEndTracker(cfg.data_dir)
+    removed = tracker.reset_task(args.task_key)
+    if args.json:
+        print(json.dumps({"status": "RESET", "removed_entries": removed, "task_key": args.task_key}, indent=2))
+    else:
+        print(f"Dead ends reset. Removed entries: {removed} (task_key={args.task_key})")
+    sys.exit(0)
 
 def cmd_wire_home(args):
     from tools.home_wiring import wire_home_files
@@ -82,6 +121,11 @@ def cmd_update(args):
     sys.exit(res.get("exit_code", 0))
 
 def cmd_init(args):
+    from core.config import load_config
+    from memory.ledger_fts5 import MemoryStore
+    from registry.skill_router import SkillRouter
+    from registry.capability_registry import CapabilityRegistry
+
     cfg = load_config()
     store = MemoryStore(cfg.db_path)
     store.init_schema()
@@ -98,6 +142,12 @@ def cmd_init(args):
     sys.exit(0)
 
 def cmd_status(args):
+    from core.config import load_config
+    from core.resource_governor import ResourceGovernor
+    from registry.capability_registry import CapabilityRegistry
+    from memory.ledger_fts5 import MemoryStore
+    from core.dead_ends import DeadEndTracker
+
     cfg = load_config()
     limits = cfg.get_resource_limits()
     gov = ResourceGovernor(limits)
@@ -147,11 +197,16 @@ def cmd_status(args):
 
     if decision.action == "ABORT_PRESSURE":
         sys.exit(3)
-    elif decision.action in ("THROTTLE_WAIT", "SERIAL_ONLY"):
+    elif decision.action == "THROTTLE_WAIT":
         sys.exit(2)
+    elif decision.action == "SERIAL_ONLY":
+        sys.exit(0)
     sys.exit(0)
 
 def cmd_govern(args):
+    from core.config import load_config
+    from core.resource_governor import ResourceGovernor
+
     cfg = load_config()
     gov = ResourceGovernor(cfg.get_resource_limits())
     decision = gov.evaluate()
@@ -162,11 +217,16 @@ def cmd_govern(args):
     }, indent=2))
     if decision.action == "ABORT_PRESSURE":
         sys.exit(3)
-    elif decision.action in ("THROTTLE_WAIT", "SERIAL_ONLY"):
+    elif decision.action == "THROTTLE_WAIT":
         sys.exit(2)
+    elif decision.action == "SERIAL_ONLY":
+        sys.exit(0)
     sys.exit(0)
 
 def cmd_route(args):
+    from core.config import load_config
+    from registry.skill_router import SkillRouter
+
     cfg = load_config()
     router = SkillRouter(cfg.db_path, cfg.synonyms_path)
     results = router.route(args.query, top_k=args.top)
@@ -180,6 +240,14 @@ def cmd_route(args):
     sys.exit(0)
 
 def cmd_run_gated(args):
+    from core.config import load_config
+    from core.taint_guard import TaintGuard
+    from core.dead_ends import DeadEndTracker
+    from core.resource_governor import ResourceGovernor
+    from core.resource_reaper import ResourceReaper
+    from core.wave_coordinator import WaveCoordinator, WaveTask
+    from core.factgate import FactGate
+
     cfg = load_config()
     autonomy = cfg.autonomy
     res_limits = cfg.get_resource_limits()
@@ -239,6 +307,10 @@ def cmd_run_gated(args):
     sys.exit(res.exit_code)
 
 def cmd_reap(args):
+    from core.config import load_config
+    from core.resource_reaper import ResourceReaper
+    from memory.ledger_fts5 import MemoryStore
+
     cfg = load_config()
     reaper = ResourceReaper(cfg.data_dir)
     memory_cfg = cfg.autonomy.get("memory", {})
@@ -269,6 +341,9 @@ def cmd_reap(args):
     sys.exit(0)
 
 def cmd_verify(args):
+    from core.config import load_config
+    from core.factgate import FactGate
+
     cfg = load_config()
     fg = FactGate(cfg.db_path)
     if args.evidence_id:
@@ -377,6 +452,25 @@ def main():
     vf_parser = subparsers.add_parser("verify", help="Verify FactGate witness ledger")
     vf_parser.add_argument("--evidence-id", type=str, help="Specific evidence ID to verify")
 
+    mem_add_parser = subparsers.add_parser("mem-add", help="Add a memory entry")
+    mem_add_parser.add_argument("--content", type=str, required=True, help="Memory content")
+    mem_add_parser.add_argument("--category", type=str, default="general", help="Memory category")
+    mem_add_parser.add_argument("--ttl-hours", type=float, default=24.0, help="TTL hours")
+    mem_add_parser.add_argument("--json", action="store_true", help="Output JSON")
+
+    mem_search_parser = subparsers.add_parser("mem-search", help="Search memory entries using FTS5")
+    mem_search_parser.add_argument("query", type=str, help="Search query")
+    mem_search_parser.add_argument("--limit", type=int, default=10, help="Max results")
+    mem_search_parser.add_argument("--json", action="store_true", help="Output JSON")
+
+    mem_forget_parser = subparsers.add_parser("mem-forget", help="Prune or forget expired memory entries")
+    mem_forget_parser.add_argument("--hard-delete-hours", type=float, default=168.0, help="Hard delete hours older than")
+    mem_forget_parser.add_argument("--json", action="store_true", help="Output JSON")
+
+    der_parser = subparsers.add_parser("dead-end-reset", help="Reset dead-end tracker entry for task key")
+    der_parser.add_argument("--task-key", type=str, required=True, help="Task key to reset")
+    der_parser.add_argument("--json", action="store_true", help="Output JSON")
+
 
     ins_parser = subparsers.add_parser("inspect", help="Inspect artifact blueprint")
     ins_parser.add_argument("target", type=str, help="Target file or directory")
@@ -478,6 +572,14 @@ def main():
 
     if args.subcommand == "wire-home":
         cmd_wire_home(args)
+    elif args.subcommand == "mem-add":
+        cmd_mem_add(args)
+    elif args.subcommand == "mem-search":
+        cmd_mem_search(args)
+    elif args.subcommand == "mem-forget":
+        cmd_mem_forget(args)
+    elif args.subcommand == "dead-end-reset":
+        cmd_dead_end_reset(args)
     elif args.subcommand == "update":
         cmd_update(args)
     elif args.subcommand == "init":

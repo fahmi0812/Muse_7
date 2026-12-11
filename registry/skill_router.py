@@ -5,7 +5,8 @@ import sqlite3
 import os
 from contextlib import closing
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+from core.db import connect_db, ensure_schema
 
 class SkillRouter:
     def __init__(self, db_path: Path, synonyms_path: Path):
@@ -23,18 +24,11 @@ class SkillRouter:
         return {}
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        return conn
+        return connect_db(self.db_path)
 
     def init_schema_and_defaults(self):
         schema_path = Path(__file__).parent.parent / "memory" / "schema.sql"
-        if schema_path.exists():
-            sql = schema_path.read_text(encoding="utf-8")
-            with closing(self._connect()) as conn:
-                conn.executescript(sql)
-                conn.commit()
+        ensure_schema(self.db_path, schema_path, schema_version=1)
 
         with closing(self._connect()) as conn:
             count = conn.execute("SELECT COUNT(*) FROM skills_index;").fetchone()[0]
@@ -135,7 +129,7 @@ class SkillRouter:
             return '""'
         return " OR ".join(quoted)
 
-    def route(self, query: str, top_k: int = 5) -> List[Dict[str, any]]:
+    def route(self, query: str, top_k: int = 3) -> List[Dict[str, Any]]:
         fts_query = self.expand_query(query)
         fetch_limit = max(top_k * 5, 25)
 

@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from typing import Dict, List, Optional
+from core.db import connect_db, ensure_schema
 
 class CapabilityRegistry:
     def __init__(self, db_path: Path):
@@ -13,17 +14,11 @@ class CapabilityRegistry:
         self.init_schema()
 
     def _connect(self):
-        conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
-        return conn
+        return connect_db(self.db_path)
 
     def init_schema(self):
         schema_path = Path(__file__).parent.parent / "memory" / "schema.sql"
-        if schema_path.exists():
-            sql = schema_path.read_text(encoding="utf-8")
-            with closing(self._connect()) as conn:
-                conn.executescript(sql)
-                conn.commit()
+        ensure_schema(self.db_path, schema_path, schema_version=1)
 
     def probe_binary(self, name: str) -> str:
         return "AVAILABLE" if shutil.which(name) else "MISSING"

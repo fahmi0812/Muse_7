@@ -79,6 +79,6 @@ END {
     print "[ALLOW_PARALLEL] MemAvailable=" mem_avail "MiB, PSI_some=" psi_some "%" > "/dev/stderr"
     exit 0
 }
-' "$MEMINFO_PATH" "$PSI_PATH" 2>/dev/null || rc=$?
+' "$MEMINFO_PATH" "$PSI_PATH" || rc=$?
 
 exit "$rc"

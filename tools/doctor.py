@@ -1,4 +1,5 @@
 """Doctor tool for Muse 7: self-healing, resource health checks, database WAL mode integrity checks, dead ends verification, capability probes, and auto-maintenance fixing."""
+import time
 import os
 import shutil
 import sqlite3
@@ -33,20 +34,24 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
             cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
 
             reaper = ResourceReaper(cfg.data_dir)
-            reaper.reap(max_age_seconds=0.0)
+            reaper.reap(max_age_seconds=60.0)
             tmp_sub = cfg.data_dir / "tmp"
             if tmp_sub.exists() and tmp_sub.is_dir():
                 for subf in tmp_sub.iterdir():
                     if subf.is_file():
-                        subf.unlink(missing_ok=True)
+                        try:
+                            if subf.stat().st_mtime < (time.time() - 60.0):
+                                subf.unlink(missing_ok=True)
+                        except Exception:
+                            pass
 
             try:
                 store.prune_expired()
             except TypeError:
                 try:
                     store.prune_expired(0.0)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    fixes_applied.append(f"FAILED: prune_expired failed: {exc}")
 
             memory_cfg = cfg.autonomy.get("memory", {})
             compact_after = memory_cfg.get("compact_after_hours", 24.0)
@@ -59,11 +64,12 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
             dead_ends_path.parent.mkdir(parents=True, exist_ok=True)
             if not dead_ends_path.exists():
                 dead_ends_path.touch(exist_ok=True)
-        except Exception:
-            pass
+        except Exception as exc:
+            fixes_applied.append(f"FAILED: doctor fix routine failed: {exc}")
 
     checks: Dict[str, Any] = {}
     actions_taken: List[str] = []
+    fixes_applied = actions_taken
     overall_status = "HEALTHY"
 
     if fix:
@@ -118,7 +124,8 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
     db_path = cfg.db_path
     try:
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(str(db_path))) as conn:
+        from core.db import connect_db
+        with closing(connect_db(db_path)) as conn:
             conn.row_factory = sqlite3.Row
             jm = conn.execute("PRAGMA journal_mode;").fetchone()[0]
             ic = conn.execute("PRAGMA integrity_check;").fetchone()[0]
@@ -151,7 +158,12 @@ def run_doctor(cfg: Optional[Muse7Config] = None, fix: bool = False) -> Dict[str
         overall_status = "UNHEALTHY"
 
     cap_reg = CapabilityRegistry(db_path)
-    caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
+    if fix:
+        caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
+    else:
+        caps_probe = cap_reg.get_persisted_status()
+        if not caps_probe:
+            caps_probe = cap_reg.probe_all(cfg.skills_dir, cfg.connectors_dir, blocked_names=cfg.autonomy.get("blocked_capabilities", ["media.generate_video"]))
     
     bwrap_path = shutil.which("bwrap")
     gh_status = "NOT_CHECKED"

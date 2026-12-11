@@ -3,6 +3,25 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List
 
+def _strip_inline_comment(line: str) -> str:
+    in_single = False
+    in_double = False
+    escaped = False
+    for idx, char in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if char == '\\':
+            escaped = True
+            continue
+        if char == "'" and not in_double:
+            in_single = not in_single
+        elif char == '"' and not in_single:
+            in_double = not in_double
+        elif char == '#' and not in_single and not in_double:
+            return line[:idx].rstrip()
+    return line
+
 def parse_simple_yaml(text: str) -> Dict[str, Any]:
     """Robust subset YAML parser supporting nested dicts, lists, bools, ints, floats, and strings."""
     result: Dict[str, Any] = {}
@@ -19,8 +38,13 @@ def parse_simple_yaml(text: str) -> Dict[str, Any]:
                 i += 1
                 continue
 
-            stripped = raw_line.lstrip()
-            indent = len(raw_line) - len(stripped)
+            cleaned_line = _strip_inline_comment(raw_line)
+            if not cleaned_line.strip():
+                i += 1
+                continue
+
+            stripped = cleaned_line.lstrip()
+            indent = len(raw_line) - len(raw_line.lstrip())
 
             if indent < indent_level:
                 break
@@ -55,7 +79,7 @@ def parse_simple_yaml(text: str) -> Dict[str, Any]:
                             if curr_indent <= indent:
                                 break
                             if curr_stripped.startswith("- "):
-                                item_val = curr_stripped[2:].strip()
+                                item_val = _strip_inline_comment(curr_stripped[2:]).strip()
                                 lst.append(_parse_scalar(item_val))
                                 i += 1
                             else:
@@ -94,7 +118,7 @@ class Muse7Config:
     def __init__(self, home_override: Path | None = None):
         self.home = home_override or Path(os.environ.get("MUSE7_HOME", Path(__file__).resolve().parent.parent))
         self.data_dir = Path(os.environ.get("MUSE7_DATA_DIR", Path.home() / ".muse7"))
-        self.skills_dir = Path(os.environ.get("MUSE7_SKILLS_DIR", self.home / "skills"))
+        self.skills_dir = Path(os.environ.get("MUSE7_SKILLS_DIR", self.home / "custom-skills"))
         self.connectors_dir = Path(os.environ.get("MUSE7_CONNECTORS_DIR", self.home / "connectors"))
         self.db_path = self.data_dir / "muse7.db"
         self.synonyms_path = self.home / "registry" / "synonyms_id_en.json"

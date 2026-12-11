@@ -2,6 +2,7 @@
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from core.taint_guard import TaintGuard
+from tools.doctor import ResourceGovernor
 
 def plan_offload(
     task_type: str,
@@ -9,18 +10,26 @@ def plan_offload(
     ram_mib: Optional[float] = None,
     needs_gpu: bool = False,
     needs_browser: bool = False,
-    mem_available_mib: float = 4000.0,
+    mem_available_mib: Optional[float] = None,
     gpu_endpoint: Optional[str] = None,
     endpoint: Optional[str] = None
 ) -> Dict[str, Any]:
     actual_ram = ram_mib if ram_mib is not None else estimated_ram_mib
+    actual_mem_avail = mem_available_mib
+    if actual_mem_avail is None:
+        try:
+            gov_sample = ResourceGovernor().sample()
+            actual_mem_avail = gov_sample.get("mem_available_mib", 4000.0)
+        except Exception:
+            actual_mem_avail = 4000.0
+
     target_endpoint = gpu_endpoint or endpoint or "local://runtime"
 
     pathway = "LOCAL_STDLIB"
     decision = "LOCAL"
     reason = "Task fits local resource budget and capabilities."
 
-    if needs_gpu or actual_ram > 2048 or actual_ram > mem_available_mib:
+    if needs_gpu or actual_ram > 2048 or actual_ram > actual_mem_avail:
         pathway = "REMOTE_GPU_API"
         decision = "OFFLOAD_CLOUD"
         reason = "Task requires high RAM or GPU acceleration."

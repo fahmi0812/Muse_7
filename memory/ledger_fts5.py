@@ -5,6 +5,7 @@ import uuid
 from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from core.db import connect_db, ensure_schema
 
 class MemoryStore:
     def __init__(self, db_path: Path):
@@ -13,18 +14,14 @@ class MemoryStore:
         self.init_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        return conn
+        schema_path = Path(__file__).parent / "schema.sql"
+        ensure_schema(self.db_path, schema_path, schema_version=1)
+        return connect_db(self.db_path)
 
     def init_schema(self):
         schema_path = Path(__file__).parent / "schema.sql"
         if schema_path.exists():
-            sql = schema_path.read_text(encoding="utf-8")
-            with closing(self._connect()) as conn:
-                conn.executescript(sql)
-                conn.commit()
+            ensure_schema(self.db_path, schema_path, schema_version=1)
 
     def add_entry(self, category: str, content: str, metadata_json: str = "{}", ttl_hours: Optional[float] = 6.0) -> str:
         entry_id = f"mem_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
@@ -45,7 +42,11 @@ class MemoryStore:
             return []
         fts_q = " OR ".join([f'"{t}"' for t in tokens])
 
+        results: List[Dict[str, Any]] = []
+        seen_ids = set()
+
         with closing(self._connect()) as conn:
+            # 1. Search in memory_fts active
             try:
                 cur = conn.execute("""
                     SELECT m.entry_id, m.category, m.content, m.timestamp, rank
@@ -55,17 +56,79 @@ class MemoryStore:
                     ORDER BY rank
                     LIMIT ?;
                 """, (fts_q, limit))
-                rows = cur.fetchall()
-                return [dict(r) for r in rows]
+                for r in cur.fetchall():
+                    d = dict(r)
+                    if d['entry_id'] not in seen_ids:
+                        seen_ids.add(d['entry_id'])
+                        results.append(d)
             except sqlite3.OperationalError:
-                return []
+                pass
 
-    def prune_expired(self) -> int:
+            # 2. Search in session_summaries for token matching
+            try:
+                # Construct LIKE conditions for tokens
+                like_clauses = []
+                like_params = []
+                for t in tokens[:4]: # limit tokens for LIKE
+                    like_clauses.append("summary_text LIKE ?")
+                    like_params.append(f"%{t}%")
+                if like_clauses:
+                    where_sql = " OR ".join(like_clauses)
+                    cur_sum = conn.execute(f"""
+                        SELECT session_id, summary_text, created_at
+                        FROM session_summaries
+                        WHERE {where_sql}
+                        ORDER BY created_at DESC
+                        LIMIT ?;
+                    """, (*like_params, limit))
+                    for r in cur_sum.fetchall():
+                        d = {
+                            "entry_id": r["session_id"],
+                            "category": "session_summary",
+                            "content": r["summary_text"],
+                            "timestamp": r["created_at"],
+                            "source": "session_summary"
+                        }
+                        if d["entry_id"] not in seen_ids:
+                            seen_ids.add(d["entry_id"])
+                            results.append(d)
+            except sqlite3.OperationalError:
+                pass
+
+        return results[:limit]
+
+    def prune_expired(self, hard_delete_older_than_hours: float = 24.0) -> int:
         now = time.time()
+        hard_cutoff = now - (hard_delete_older_than_hours * 3600.0)
         with closing(self._connect()) as conn:
-            cur = conn.execute("UPDATE memory_entries SET status = 'expired' WHERE expires_at IS NOT NULL AND expires_at <= ? AND status = 'active';", (now,))
+            # 1. Update active entries past expires_at to 'expired'
+            cur_exp = conn.execute("""
+                UPDATE memory_entries SET status = 'expired'
+                WHERE expires_at IS NOT NULL AND expires_at <= ? AND status = 'active';
+            """, (now,))
+            expired_now = cur_exp.rowcount
+
+            # 2. Hard delete expired entries older than hard_delete_older_than_hours
+            cur = conn.execute("""
+                DELETE FROM memory_entries
+                WHERE status = 'expired' AND (expires_at IS NULL OR expires_at < ?);
+            """, (hard_cutoff,))
+            deleted_count = cur.rowcount
             conn.commit()
-            return cur.rowcount
+
+            # 3. Vacuum / checkpoint WAL
+            try:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            except sqlite3.Error:
+                pass
+
+            return expired_now + deleted_count
+
+    def forget_entry(self, entry_id: str) -> bool:
+        with closing(self._connect()) as conn:
+            cur = conn.execute("DELETE FROM memory_entries WHERE entry_id = ?;", (entry_id,))
+            conn.commit()
+            return cur.rowcount > 0
 
     def compact_sessions(self, older_than_hours: float = 24.0) -> Tuple[int, int]:
         cutoff = time.time() - (older_than_hours * 3600.0)
@@ -77,7 +140,6 @@ class MemoryStore:
             if not rows:
                 return 0, 0
 
-            # Unique session ID guaranteed even within the same millisecond
             session_id = f"session_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
             summary_parts = [f"[{r['category']}] {r['content'][:100]}" for r in rows[:20]]
             total_entries = len(rows)
@@ -137,9 +199,6 @@ class MemoryStore:
                     "active_count_before": active_count,
                     "active_count_after": active_count - total_compacted
                 }
-            else:
-                # Connection is closed here before calling compact_sessions
-                pass
 
         compacted_total, _ = self.compact_sessions(older_than_hours=older_than_hours)
         with closing(self._connect()) as conn:

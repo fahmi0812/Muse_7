@@ -1,0 +1,54 @@
+import unittest
+import tempfile
+from pathlib import Path
+import zipfile
+import io
+
+from tools.artifact_inspector import inspect_artifact
+from tools.security_scanner import scan_path as scan_security
+from tools.office_humanizer import extract_text as humanize_office_file
+from tools.cloud_offload import plan_offload
+from tools.doctor import run_doctor, ResourceGovernor
+
+class TestWave2Hardening(unittest.TestCase):
+    def test_artifact_inspector_chunked_sha256_and_sample(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p = Path(tmpdir) / "test_art.bin"
+            p.write_bytes(b"A" * (2 * 1024 * 1024))  # 2MB file
+            res = inspect_artifact(p)
+            self.assertEqual(res["size_bytes"], 2 * 1024 * 1024)
+            self.assertIn("sha256", res)
+            self.assertIn("entropy", res)
+
+    def test_security_scanner_skips_binary_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p = Path(tmpdir) / "binary_file.py"
+            p.write_bytes(b"\x00\x01\x02\x03print('hacked')" + b"B" * 5000)
+            res = scan_security(Path(tmpdir))
+            findings = res.get("findings", [])
+            self.assertTrue(not any("binary_file.py" in f.get("file", "") for f in findings))
+
+    def test_office_humanizer_skips_oversized_zip_entry(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            docx_path = Path(tmpdir) / "oversized.docx"
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                # write huge document.xml entry
+                zf.writestr("word/document.xml", b"<root>" + b"<t>hello</t>" * 5000000 + b"</root>")
+            docx_path.write_bytes(buf.getvalue())
+
+            res = humanize_office_file(docx_path)
+            self.assertIn("error", res["metadata"])
+
+    def test_cloud_offload_reads_real_governor_mem(self):
+        plan = plan_offload("test_task", estimated_ram_mib=500.0, mem_available_mib=None)
+        self.assertIn("decision", plan)
+        self.assertIn("execution_plan", plan)
+
+    def test_doctor_readonly_healthy(self):
+        report = run_doctor(fix=True)
+        self.assertIn("overall_status", report)
+        self.assertEqual(report["overall_status"], "HEALTHY")
+
+if __name__ == "__main__":
+    unittest.main()

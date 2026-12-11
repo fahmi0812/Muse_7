@@ -373,7 +373,7 @@ def run_self_update(
             }
         # Refresh permissions & wire/shim without touching last_update_state.json
         _refresh_permissions(resolved_muse)
-        wiring_res = {} if no_wire else wire_home_files(resolved_home, resolved_muse, resolved_data, dry_run=False, install_shim=install_shim)
+        wiring_res = {} if no_wire else wire_home_files(resolved_home, resolved_muse, resolved_data, dry_run=False, install_shim=False)
         shim_res = {} if not install_shim else install_command_shim(resolved_muse, resolved_home, dry_run=False)
         return {
             "status": "UP_TO_DATE",
@@ -464,7 +464,7 @@ def run_self_update(
     _refresh_permissions(resolved_muse)
 
     # Wire home & install shim
-    wiring_res = {} if no_wire else wire_home_files(resolved_home, resolved_muse, resolved_data, dry_run=False, install_shim=install_shim)
+    wiring_res = {} if no_wire else wire_home_files(resolved_home, resolved_muse, resolved_data, dry_run=False, install_shim=False)
     shim_res = {} if not install_shim else install_command_shim(resolved_muse, resolved_home, dry_run=False)
 
     # Post-update checks
@@ -498,7 +498,7 @@ def run_self_update(
                 env=env_update,
             )
             passed = res.returncode == 0
-            if name == "mem_guard" and res.returncode in (0, 2, 3):
+            if name == "mem_guard" and res.returncode in (0, 2):
                 passed = True
 
             command_results.append({
@@ -617,12 +617,18 @@ def rollback_update(
     env_update["MUSE7_HOME"] = str(resolved_muse)
     env_update["MUSE7_DATA_DIR"] = str(resolved_data)
     
-    subprocess.run([sys.executable, str(resolved_muse / "cli" / "muse7_ctl.py"), "init"], cwd=str(resolved_muse), env=env_update, capture_output=True)
-    subprocess.run([sys.executable, str(resolved_muse / "cli" / "muse7_ctl.py"), "doctor", "--fix", "--json"], cwd=str(resolved_muse), env=env_update, capture_output=True)
+    checks_list = [
+        subprocess.run([sys.executable, str(resolved_muse / "cli" / "muse7_ctl.py"), "init"], cwd=str(resolved_muse), env=env_update, capture_output=True),
+        subprocess.run([sys.executable, str(resolved_muse / "cli" / "muse7_ctl.py"), "doctor", "--fix", "--json"], cwd=str(resolved_muse), env=env_update, capture_output=True)
+    ]
+    rollback_status = "ROLLED_BACK"
+    for r in checks_list:
+        if r.returncode != 0:
+            rollback_status = "ERROR"
 
     return {
-        "status": "ROLLED_BACK",
-        "exit_code": 0,
+        "status": rollback_status,
+        "exit_code": 0 if rollback_status == "ROLLED_BACK" else 1,
         "target_commit": commit_to_rollback,
         "stashed_changes": stashed,
         "wiring": wiring_res,

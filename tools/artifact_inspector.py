@@ -34,28 +34,51 @@ def inspect_artifact(target: Path, max_files: int = 500) -> dict[str, Any]:
     sha256_hash = hashlib.sha256()
     
     if path.is_file():
-        file_bytes = path.read_bytes()
-        size_bytes = len(file_bytes)
-        sha256_hash.update(file_bytes)
-        entropy = shannon_entropy(file_bytes)
+        size_bytes = path.stat().st_size
+        chunk_sample = bytearray()
+        sample_limit = 1024 * 1024  # 1 MiB
+        read_total = 0
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    break
+                sha256_hash.update(chunk)
+                if read_total < sample_limit:
+                    take = min(len(chunk), sample_limit - read_total)
+                    chunk_sample.extend(chunk[:take])
+                    read_total += take
+        entropy = shannon_entropy(bytes(chunk_sample))
     else:
-        # compute summary size across directory up to max_files
+        # compute summary size across directory up to max_files using chunked streaming
         all_bytes_sample = bytearray()
+        sample_limit = 1024 * 1024  # 1 MiB
+        sample_total = 0
         count = 0
         for root, _, files in os.walk(path):
             for file in files:
                 if count >= max_files:
                     break
                 fp = Path(root) / file
+                if not fp.is_file():
+                    continue
                 try:
-                    fb = fp.read_bytes()
-                    size_bytes += len(fb)
-                    all_bytes_sample.extend(fb[:1024])
+                    st_size = fp.stat().st_size
+                    size_bytes += st_size
+                    with open(fp, "rb") as f:
+                        while True:
+                            chunk = f.read(65536)
+                            if not chunk:
+                                break
+                            sha256_hash.update(chunk)
+                            if sample_total < sample_limit:
+                                take = min(len(chunk), sample_limit - sample_total)
+                                all_bytes_sample.extend(chunk[:take])
+                                sample_total += take
                     count += 1
                 except Exception:
                     pass
-        sha256_hash.update(bytes(all_bytes_sample[:10240]))
-        entropy = shannon_entropy(bytes(all_bytes_sample[:10240]))
+        entropy = shannon_entropy(bytes(all_bytes_sample[:sample_limit]))
 
     sha256_hex = sha256_hash.hexdigest()
     kind = "file" if path.is_file() else "directory"

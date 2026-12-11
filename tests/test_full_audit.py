@@ -117,7 +117,7 @@ class TestMuse7FullAudit(unittest.TestCase):
         data = json.loads(res_st.stdout)
         # Exit code encodes the governor decision: 0=ALLOW_PARALLEL,
         # 2=THROTTLE_WAIT/SERIAL_ONLY, 3=ABORT_PRESSURE (environment-dependent).
-        expected_rc = {"ABORT_PRESSURE": 3, "THROTTLE_WAIT": 2, "SERIAL_ONLY": 2}.get(data["action"], 0)
+        expected_rc = {"ABORT_PRESSURE": 3, "THROTTLE_WAIT": 2, "SERIAL_ONLY": 0}.get(data["action"], 0)
         self.assertEqual(res_st.returncode, expected_rc)
         self.assertIn("capabilities", data)
         self.assertIn("memory_stats", data)

@@ -128,7 +128,7 @@ EOF
 
         # Global shim if writable and no non-Muse binary exists
         GLOBAL_SHIM="/usr/local/bin/muse7update"
-        if [[ "${MUSE7_NO_GLOBAL_SHIM:-0}" != "1" ]] && [[ -w "/usr/local/bin" || ! -e "$GLOBAL_SHIM" ]]; then
+        if [[ "${MUSE7_NO_GLOBAL_SHIM:-0}" != "1" ]] && [[ -d "/usr/local/bin" && -w "/usr/local/bin" ]]; then
             can_install_global=1
             if [[ -e "$GLOBAL_SHIM" && ! -L "$GLOBAL_SHIM" ]]; then
                 if ! grep -q "muse7" "$GLOBAL_SHIM" 2>/dev/null; then

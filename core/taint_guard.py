@@ -1,5 +1,6 @@
-"""TaintGuard for Muse 7: secret scrubber, case-insensitive command & path policy evaluation, and bwrap sandbox wrapper."""
+"""TaintGuard for Muse 7: secret scrubber, robust boundary command & path policy evaluation, and fail-closed bwrap sandbox."""
 import re
+import shlex
 import shutil
 from pathlib import Path
 from typing import List, Tuple
@@ -16,7 +17,7 @@ SECRET_PATTERNS = [
 
 class TaintGuard:
     def __init__(self, denied_commands: List[str] | None = None, protected_paths: List[str] | None = None):
-        self.denied_commands = [d.lower() for d in (denied_commands or ["swapoff", "rm -rf /", "dd if=/dev/zero", "chmod 777 /"])]
+        self.denied_commands = [d.lower() for d in (denied_commands or ["swapoff", "dd if=/dev/zero", "chmod 777 /"])]
         self.protected_paths = protected_paths or [".env", ".env.*", ".git/hooks", ".ssh/id_"]
 
     def scrub_secrets(self, text: str) -> str:
@@ -27,27 +28,75 @@ class TaintGuard:
 
     def evaluate_command(self, cmd_str: str) -> Tuple[bool, str]:
         cmd_lower = cmd_str.lower()
+        
         for denied in self.denied_commands:
             if denied in cmd_lower:
                 return False, f"Command contains denied pattern: {denied}"
-        for prot in self.protected_paths:
-            clean_prot = prot.replace(".*", "").replace("*", "").lower()
-            if clean_prot and clean_prot in cmd_lower:
-                return False, f"Command touches protected path pattern: {prot}"
+
+        if re.search(r'\bswapoff\b', cmd_lower):
+            return False, "Command contains denied pattern: swapoff"
+        
+        # rm root regex check: rm -rf /, rm -fr /, rm -r -f /
+        if re.search(r'\brm\b\s+(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*|-r\s+-f|-f\s+-r)\s+(?:/|\s*$|\s+/)(?:\s|$)', cmd_lower) or re.search(r'\brm\b\s+-[rf]+\s+/\s*$', cmd_lower):
+            return False, "Command contains denied pattern: rm -rf /"
+
+        rm_match = re.search(r'\brm\b\s+.*?\s+([/\w\.\-\~]+)', cmd_str)
+        if rm_match:
+            t = rm_match.group(1).strip().strip('"\'')
+            if t in ("/", "/.") or (t.startswith("/") and len(Path(t).parts) == 1):
+                if re.search(r'\b-[a-z]*[rf][a-z]*\b', cmd_lower):
+                    return False, "Command contains denied pattern: rm -rf /"
+
+        if re.search(r'\bdd\b.*?\bif\s*=\s*/dev/zero\b', cmd_lower):
+            return False, "Command contains denied pattern: dd if=/dev/zero"
+
+        if re.search(r'\bchmod\b\s+(?:[0-7]{3,4}\s+)?/\s*$', cmd_lower) or re.search(r'\bchmod\b\s+0?777\b\s+/\s*$', cmd_lower):
+            return False, "Command contains denied pattern: chmod 777 /"
+
+        # Per-token protected_paths check with shlex.split and fallback, stripping comment `# ...`
+        cleaned_cmd = cmd_str
+        if "#" in cleaned_cmd:
+            cleaned_cmd = cleaned_cmd.split("#", 1)[0]
+
+        try:
+            tokens = shlex.split(cleaned_cmd)
+        except Exception:
+            tokens = cleaned_cmd.split()
+
+        allowed_exceptions = {".env.example", ".env.sample", ".env.template", "setup.env.sh"}
+        for tok in tokens:
+            tok_base = Path(tok).name.lower()
+            if tok_base == ".env":
+                if cmd_lower.startswith("cp ") and (".env.example" in cmd_lower or ".env.sample" in cmd_lower or ".env.template" in cmd_lower):
+                    continue
+                return False, f"Command touches protected path token: {tok}"
+            if tok_base.startswith(".env."):
+                if tok_base not in allowed_exceptions:
+                    return False, f"Command touches protected path token: {tok}"
+            if ".ssh/id_" in tok or ".git/hooks" in tok:
+                return False, f"Command touches protected path: {tok}"
+
         return True, "Command allowed"
 
-    def wrap_with_bwrap(self, cmd: List[str], workspace_dir: Path, data_dir: Path) -> List[str]:
-        if shutil.which("bwrap"):
+    def wrap_with_bwrap(self, cmd: List[str], workspace_dir: Path, data_dir: Path, use_bwrap: bool = True) -> List[str]:
+        if use_bwrap and not shutil.which("bwrap"):
+            raise RuntimeError("bwrap binary not found (fail-closed)")
+        
+        if use_bwrap:
+            bwrap_bin = "bwrap"
+            ws_resolved = workspace_dir.resolve()
+            data_resolved = data_dir.resolve()
             return [
-                "bwrap",
+                bwrap_bin,
                 "--ro-bind", "/", "/",
-                "--bind", str(workspace_dir), str(workspace_dir),
-                "--bind", str(data_dir), str(data_dir),
+                "--bind", str(ws_resolved), str(ws_resolved),
+                "--bind", str(data_resolved), str(data_resolved),
                 "--dev", "/dev",
                 "--proc", "/proc",
                 "--unshare-net",
                 "--clearenv",
                 "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
+                "--setenv", "MUSE7_DATA_DIR", str(data_resolved),
                 "--setenv", "OMP_NUM_THREADS", "1",
                 "--setenv", "OPENBLAS_NUM_THREADS", "1",
                 "--setenv", "MKL_NUM_THREADS", "1",
