@@ -22,6 +22,31 @@ from memory.ledger_fts5 import MemoryStore
 from registry.capability_registry import CapabilityRegistry
 from registry.skill_router import SkillRouter
 
+def cmd_wire_home(args):
+    from tools.home_wiring import wire_home_files
+    res = wire_home_files(
+        home_dir=Path(args.home_dir) if args.home_dir else None,
+        muse7_home=Path(args.muse7_home) if args.muse7_home else None,
+        data_dir=Path(args.data_dir) if args.data_dir else None,
+        dry_run=args.dry_run,
+        unwire=args.unwire
+    )
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"=== Muse 7 Home Wiring ({res['status']}) ===")
+        print(f"Home Dir: {res['home_dir']}")
+        print(f"Muse7 Home: {res['muse7_home']}")
+        print(f"Data Dir: {res['data_dir']}")
+        print(f"Total Block Bytes: {res['total_block_bytes']} (Within Budget: {res['within_budget']})")
+        if res['backup_dir']:
+            print(f"Backup Dir: {res['backup_dir']}")
+        for f in res['files']:
+            err_msg = f" (Error: {f['error']})" if f['error'] else ""
+            backed = " [Backed Up]" if f['backed_up'] else ""
+            print(f" - {f['name']}: action={f['action']}, bytes={f['block_bytes']}{backed}{err_msg}")
+    sys.exit(0 if res["status"] != "ERROR" else 1)
+
 def cmd_init(args):
     cfg = load_config()
     store = MemoryStore(cfg.db_path)
@@ -349,6 +374,14 @@ def main():
     off_parser.add_argument("--endpoint", type=str, help="GPU endpoint")
     off_parser.add_argument("--json", action="store_true", help="Output JSON")
 
+    wh_parser = subparsers.add_parser("wire-home", help="Wire Muse 7 profile blocks in home directory")
+    wh_parser.add_argument("--home-dir", type=str, help="Target home directory")
+    wh_parser.add_argument("--muse7-home", type=str, help="Muse 7 home/root directory")
+    wh_parser.add_argument("--data-dir", type=str, help="Muse 7 data directory")
+    wh_parser.add_argument("--dry-run", action="store_true", help="Dry run without writing files")
+    wh_parser.add_argument("--unwire", action="store_true", help="Remove wiring blocks")
+    wh_parser.add_argument("--json", action="store_true", help="Output in JSON")
+
     doc_parser = subparsers.add_parser("doctor", help="Run self-healing checks and maintenance")
     doc_parser.add_argument("--fix", action="store_true", help="Apply auto-fixes")
     doc_parser.add_argument("--json", action="store_true", help="Output JSON")
@@ -394,7 +427,9 @@ def main():
 
     args = parser.parse_args()
 
-    if args.subcommand == "init":
+    if args.subcommand == "wire-home":
+        cmd_wire_home(args)
+    elif args.subcommand == "init":
         cmd_init(args)
     elif args.subcommand == "status":
         cmd_status(args)

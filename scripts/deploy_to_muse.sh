@@ -6,6 +6,7 @@ set -euo pipefail
 
 DRY_RUN=0
 LOCAL_CHECK=0
+WIRE_HOME=0
 TARGET_DIR=""
 TARGET_HOST=""
 
@@ -13,6 +14,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)
             DRY_RUN=1
+            shift
+            ;;
+        --wire-home)
+            WIRE_HOME=1
             shift
             ;;
         --target|--dest)
@@ -108,6 +113,17 @@ if [[ $DRY_RUN -eq 0 ]] && [[ $LOCAL_CHECK -eq 0 ]]; then
     if [[ -f "$CTL_PY" ]]; then
         echo "[DEPLOY] Running post-deploy health check via doctor..."
         python3 "$CTL_PY" doctor --json || echo "[DEPLOY] Doctor check reported non-healthy status."
+        
+        if [[ $WIRE_HOME -eq 1 ]]; then
+            echo "[DEPLOY] Running wire-home integration..."
+            python3 "$CTL_PY" wire-home --muse7-home "$TARGET_DIR"
+        fi
+    fi
+elif [[ $DRY_RUN -eq 1 ]] && [[ $WIRE_HOME -eq 1 ]]; then
+    CTL_PY="$TARGET_DIR/cli/muse7_ctl.py"
+    if [[ -f "$CTL_PY" ]]; then
+        echo "[DEPLOY] Running dry-run wire-home integration..."
+        python3 "$CTL_PY" wire-home --muse7-home "$TARGET_DIR" --dry-run
     fi
 fi
 

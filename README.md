@@ -19,7 +19,7 @@
   - `dead_ends.py`
 - **`memory/`**: SQLite WAL + FTS5 (`ledger_fts5.py`) di `$HOME/.muse7` dengan Hybrid Auto-Diet (`prune_ttl_hours: 6`, `compact_after_hours: 24`, `compact_schedule_hour: 3`, `compact_active_threshold: 100`, `tmp_ttl_seconds: 3600`).
 - **`registry/`**: BM25 offline router (`skill_router.py`), sinonim ID/EN (`synonyms_id_en.json`), dan `capability_registry.py`.
-- **Lainnya**: `tools/` (10 modul), `custom-skills/` (11 skill otonom), `hooks/mem_pressure_guard.sh`, `scripts/deploy_to_muse.sh`, `cli/muse7_ctl.py` (18 subcommand), dan `tests/` (40 unit test).
+- **Lainnya**: `tools/` (11 modul), `custom-skills/` (11 skill otonom), `hooks/mem_pressure_guard.sh`, `scripts/deploy_to_muse.sh`, `cli/muse7_ctl.py` (19 subcommand), dan `tests/` (50 unit test; 50/50 PASS).
 
 ---
 
@@ -42,6 +42,10 @@ export MUSE7_DATA_DIR="$HOME/.muse7"
 # Inisialisasi & cek kesehatan
 python3 cli/muse7_ctl.py init
 python3 cli/muse7_ctl.py doctor --fix --json
+
+# Hubungkan profil home secara aman & idempoten
+python3 cli/muse7_ctl.py wire-home --dry-run
+python3 cli/muse7_ctl.py wire-home
 
 # Jalankan pengujian
 python3 -W error::ResourceWarning -m unittest discover -s tests -v
@@ -75,10 +79,11 @@ Instruksi agar Muse mendiagnosis error secara empiris (`FACT`) dan menerapkan pa
 
 1. `python3 cli/muse7_ctl.py init` — Inisialisasi lingkungan & database SQLite WAL/FTS5.
 2. `python3 cli/muse7_ctl.py doctor --fix --json` — Diagnosis kesehatan sistem & perbaikan otomatis.
-3. `python3 cli/muse7_ctl.py route "<query>"` — Routing skill offline menggunakan BM25.
-4. `python3 cli/muse7_ctl.py reap --prune-memory` — Membersihkan memori sesuai Hybrid Auto-Diet TTL.
-5. `python3 cli/muse7_ctl.py scan-sec . --json` — Pemindaian keamanan kode dan rahasia.
-6. `python3 cli/muse7_ctl.py status` — Menampilkan status operasional runtime.
+3. `python3 cli/muse7_ctl.py wire-home [--dry-run] [--unwire]` — Hubungkan atau lepaskan blok profil home (`AGENTS.md`, `IDENTITY.md`, `SOUL.md`, `MEMORY.md`) secara idempoten dengan backup.
+4. `python3 cli/muse7_ctl.py route "<query>"` — Routing skill offline menggunakan BM25.
+5. `python3 cli/muse7_ctl.py reap --prune-memory` — Membersihkan memori sesuai Hybrid Auto-Diet TTL.
+6. `python3 cli/muse7_ctl.py scan-sec . --json` — Pemindaian keamanan kode dan rahasia.
+7. `python3 cli/muse7_ctl.py status` — Menampilkan status operasional runtime.
 
 ---
 
