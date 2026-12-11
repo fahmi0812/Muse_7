@@ -1,0 +1,33 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Runtime Muse 7 & SQLite
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+dead_ends.jsonl
+tmp/
+.backups/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.secret
+
+# Aset raw besar
+Logo/Muse7logo.jpeg
+
+# OS/Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -1,0 +1,42 @@
+{
+  "software_engineering": {
+    "en": ["code", "refactor", "bug", "test", "build", "architecture", "rust", "python", "typescript", "git", "api"],
+    "id": ["kode", "perbaikan", "baku", "uji", "bangun", "arsitektur", "pemrograman", "pengujian", "fungsi", "skrip"]
+  },
+  "artifact_diagnostics": {
+    "en": ["diagnostics", "binary", "apk", "disassemble", "inspect", "audit", "memory", "dump", "analyze"],
+    "id": ["analisis", "biner", "pemeriksaan", "audit", "memori", "diagnostik", "bedah", "bongkar", "berkas"]
+  },
+  "defensive_security": {
+    "en": ["security", "vulnerability", "auth", "owasp", "sanitization", "guard", "taint", "secure", "threat"],
+    "id": ["keamanan", "kerentanan", "otentikasi", "pengamanan", "perlindungan", "penjagaan", "ancaman", "pembersihan"]
+  },
+  "media_motion": {
+    "en": ["motion", "video", "animation", "render", "graphics", "blender", "canvas", "ad", "flyer"],
+    "id": ["animasi", "video", "grafik", "tampilan", "poster", "iklan", "brosur", "peraga", "visual"]
+  },
+  "documents_office": {
+    "en": ["document", "thesis", "report", "slides", "academic", "pdf", "docx", "markdown", "summary", "penyusunan", "skripsi", "laporan"],
+    "id": ["dokumen", "skripsi", "laporan", "makalah", "presentasi", "akademik", "ringkasan", "catatan", "usulan", "penyusunan", "laporan"]
+  },
+  "resource_governance": {
+    "en": ["resource", "balloon", "memory", "governor", "offload", "router", "pressure", "swap", "cpu"],
+    "id": ["sumberdaya", "memori", "pengaturan", "beban", "router", "tekanan", "alih", "pembatasan", "kuota"]
+  },
+  "creative_motion": {
+    "en": ["creative", "motion", "animation", "video", "fps", "resolution", "shorts", "tiktok", "reels", "scene"],
+    "id": ["gerak", "animasi", "video", "resolusi", "bingkai", "pendek", "tontonan", "kreatif", "adegan"]
+  },
+  "ui_ux_design": {
+    "en": ["ui", "ux", "design", "anti", "slop", "html", "css", "accessibility", "viewport", "semantic"],
+    "id": ["antarmuka", "desain", "tampilan", "html", "css", "aksesibilitas", "semantik", "tata", "letak"]
+  },
+  "deep_research": {
+    "en": ["research", "synthesizer", "cloud", "browser", "captcha", "extraction", "citation", "fact", "ingest"],
+    "id": ["riset", "penelitian", "sintesis", "peramban", "pencarian", "sitasi", "fakta", "penelusuran", "pengumpulan"]
+  },
+  "skill_authoring": {
+    "en": ["forge", "skill", "authoring", "slug", "validator", "custom", "metadata", "schema", "instruction"],
+    "id": ["pembuatan", "keterampilan", "keahlian", "slug", "validator", "skema", "instruksi", "kustom", "perancangan"]
+  }
+}

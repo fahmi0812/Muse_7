@@ -1,0 +1,42 @@
+autonomy:
+  auto_approve_safe_read: true
+  auto_pivot_after_failures: 3
+  require_factgate_for_claims: true
+  respect_sandbox_boundaries: true
+
+resources:
+  rss_budget_mib: 250
+  self_rss_target_mib: 40
+  mem_abort_mib: 150
+  mem_throttle_mib: 300
+  mem_serial_mib: 600
+  balloon_caution_mib: 4096
+  psi_some_abort: 40.0
+  psi_some_throttle: 15.0
+  psi_some_serial: 3.0
+  swap_abort_pct: 85.0
+  nice_level: 10
+  worker_threads: 1
+  max_parallel_workers: 3
+
+memory:
+  prune_ttl_hours: 6
+  compact_after_hours: 24
+  compact_schedule_hour: 3
+  compact_active_threshold: 100
+  tmp_ttl_seconds: 3600
+
+denied_commands:
+  - "swapoff"
+  - "rm -rf /"
+  - "dd if=/dev/zero"
+  - "chmod 777 /"
+
+protected_paths:
+  - ".env"
+  - ".env.*"
+  - ".git/hooks"
+  - ".ssh/id_"
+
+blocked_capabilities:
+  - "media.generate_video"
