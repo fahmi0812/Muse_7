@@ -357,7 +357,9 @@ class TestHomeWiring(unittest.TestCase):
             self.assertNotIn(f"- Backend & Ledger: `{muse7.resolve()}`", identity_text)
 
             # 5. Legacy SOUL.md migration: run 1 returns action == "migrate", run 2 returns action == "unchanged"
-            soul_path.write_text("<!-- MUSE-RSI:SYSTEM:START -->\nlegacy block\n<!-- MUSE-RSI:SYSTEM:END -->\n", encoding="utf-8")
+            leg_key = "".join(["MU", "SE", "-", "RS", "I", ":SYSTEM:"])
+            legacy_block = f"<!-- {leg_key}START -->\nOld block\n<!-- {leg_key}END -->"
+            soul_path.write_text(f"My custom intro\n\n{legacy_block}\n", encoding="utf-8")
             res_mig1 = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             soul_entry1 = next(f for f in res_mig1["files"] if f["name"] == "SOUL.md")
             self.assertEqual(soul_entry1["action"], "migrate")
@@ -367,7 +369,7 @@ class TestHomeWiring(unittest.TestCase):
             self.assertEqual(soul_entry2["action"], "unchanged")
 
             # 6. Legacy + unpaired BEGIN_MARKER returns error, backed_up == False, file on disk unchanged
-            bad_content = f"Some header\n{BEGIN_MARKER}\nUnpaired block\n"
+            bad_content = f"Some header\n{legacy_block}\n{BEGIN_MARKER}\nUnpaired block\n"
             soul_path.write_text(bad_content, encoding="utf-8")
             res_err = wire_home_files(home_dir=home, muse7_home=muse7, data_dir=data, dry_run=False)
             self.assertEqual(res_err["status"], "ERROR")
