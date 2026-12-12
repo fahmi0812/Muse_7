@@ -85,5 +85,29 @@ class TestSkillRouter(unittest.TestCase):
         for r in results:
             self.assertEqual(r["status"], "CATALOG")
 
+    def test_seven_new_l1_skills_routed(self):
+        custom_skills_dir = Path(__file__).resolve().parent.parent / "custom-skills"
+        catalog_path = Path(__file__).resolve().parent.parent / "registry" / "skill_catalog.json"
+        self.router.build_index(custom_skills_dir=custom_skills_dir, catalog_path=catalog_path)
+
+        queries = [
+            ("egm goldfish design critique", "egm-goldfish-review"),
+            ("loop design iterative ui", "loop-design-ui"),
+            ("modern web popover container queries", "modern-web-guidance"),
+            ("docs-pack living documentation prd", "docs-pack"),
+            ("humanize prose eyd natural", "humanizer-id-en"),
+            ("improve codebase architecture shallow deep modules", "improve-codebase-architecture"),
+            ("simple codebase design yagni minimalism", "simple-codebase-design"),
+        ]
+
+        for query, expected_skill in queries:
+            results = self.router.route(query, top_k=5)
+            self.assertGreater(len(results), 0, f"Query '{query}' returned no results")
+            skill_ids = [r["skill_id"] for r in results]
+            self.assertIn(expected_skill, skill_ids)
+            for r in results:
+                if r["skill_id"] == expected_skill:
+                    self.assertEqual(r["status"], "AVAILABLE")
+
 if __name__ == "__main__":
     unittest.main()
