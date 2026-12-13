@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS evidence_ledger (
     status TEXT NOT NULL,
     stdout_sha256 TEXT NOT NULL,
     watched_files_json TEXT NOT NULL,
+    command_kind TEXT NOT NULL DEFAULT 'other',
     timestamp REAL NOT NULL
 );
 

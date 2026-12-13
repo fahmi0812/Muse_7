@@ -65,13 +65,15 @@ class TestMuse7Iter2Audit(unittest.TestCase):
         # 1. Success case with FactGate witness
         target_file = self.data_dir / "witness_target.txt"
         target_file.write_text("initial data", encoding="utf-8")
-        
+        worker_script = self.data_dir / "hello_worker.py"
+        worker_script.write_text("print('HELLO_SUCCESS')\n", encoding="utf-8")
+
         res_succ = subprocess.run([
             "python3", str(ctl_path), "run-gated",
             "--task-key", "t_succ",
             "--evidence-id", "ev_100",
             "--watch", str(target_file),
-            "--", "python3", "-c", "print('HELLO_SUCCESS')"
+            "--", "python3", str(worker_script)
         ], env=env, capture_output=True, text=True)
         self.assertEqual(res_succ.returncode, 0)
         self.assertIn("HELLO_SUCCESS", res_succ.stdout)

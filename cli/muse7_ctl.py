@@ -259,7 +259,12 @@ def cmd_run_gated(args):
     from core.resource_governor import ResourceGovernor
     from core.resource_reaper import ResourceReaper
     from core.wave_coordinator import WaveCoordinator, WaveTask
-    from core.factgate import FactGate
+    from core.factgate import (
+        FactGate,
+        classify_command,
+        detect_command_forgery,
+        is_trivial_command,
+    )
 
     cfg = load_config()
     autonomy = cfg.autonomy
@@ -292,6 +297,26 @@ def cmd_run_gated(args):
         print(f"[DENIED] Policy violation: {msg}", file=sys.stderr)
         sys.exit(5)
 
+    cmd_kind = "other"
+    fg = None
+    if args.evidence_id:
+        forgery_msg = detect_command_forgery(cmd_args)
+        if forgery_msg:
+            print(f"[DENIED] Forged/masked command rejected: {forgery_msg}", file=sys.stderr)
+            sys.exit(5)
+
+        trivial, triv_msg = is_trivial_command(cmd_args)
+        if trivial:
+            print(f"[DENIED] Trivial command rejected for evidence: {triv_msg}", file=sys.stderr)
+            sys.exit(5)
+
+        cmd_kind = classify_command(cmd_args)
+        fg = FactGate(cfg.db_path)
+        ok_att, att_msg = fg.can_attest(args.evidence_id, cmd_kind)
+        if not ok_att:
+            print(f"[DENIED] Anti-laundering violation: {att_msg}", file=sys.stderr)
+            sys.exit(5)
+
     gov = ResourceGovernor(res_limits)
     reaper = ResourceReaper(cfg.data_dir)
     coord = WaveCoordinator(cfg.data_dir, gov, reaper, tg)
@@ -312,10 +337,11 @@ def cmd_run_gated(args):
         print(scrubbed_err, file=sys.stderr, end="")
 
     if args.evidence_id:
-        fg = FactGate(cfg.db_path)
+        if fg is None:
+            fg = FactGate(cfg.db_path)
         status = "ATTESTED" if res.exit_code == 0 else "FAILED"
         watched = [Path(p) for p in args.watch] if args.watch else []
-        fg.record_evidence(args.evidence_id, args.task_key, status, scrubbed_out, watched)
+        fg.record_evidence(args.evidence_id, args.task_key, status, scrubbed_out, watched, command_kind=cmd_kind)
 
     sys.exit(res.exit_code)
 
@@ -354,6 +380,39 @@ def cmd_reap(args):
     sys.exit(0)
 
 def cmd_verify(args):
+    if args.diff and args.evidence_id:
+        print("[ERROR] --diff and --evidence-id are mutually exclusive", file=sys.stderr)
+        sys.exit(2)
+    if (args.staged or args.base is not None or args.strict) and not args.diff:
+        print("[ERROR] --staged, --base, and --strict require --diff", file=sys.stderr)
+        sys.exit(2)
+    if args.base is not None and not args.base.strip():
+        print("[ERROR] --base must be a non-empty git ref", file=sys.stderr)
+        sys.exit(2)
+    if args.staged and args.base is not None:
+        print("[ERROR] --staged and --base are mutually exclusive", file=sys.stderr)
+        sys.exit(2)
+
+    if args.diff:
+        from tools.security_scanner import scan_git_diff
+        res = scan_git_diff(Path.cwd(), staged=args.staged, base_ref=args.base)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"=== Diff Hygiene ({res['status']}, mode={res['mode']}) ===\n"
+                f"Files: {res['files_changed']} | +{res['lines_added']} / -{res['lines_deleted']} "
+                f"(net {res['net_delta']:+d}) | Untracked scanned: {res['untracked_scanned']} | "
+                f"Findings: {len(res['findings'])}"
+            )
+            if res.get("error"):
+                print(f"Error: {res['error']}", file=sys.stderr)
+            for f in res["findings"]:
+                print(f"- [{f['severity']}] {f['category']} ({f['file']}:{f['line']}): {f['description']}")
+        if res["status"] == "ERROR" or (args.strict and len(res["findings"]) > 0):
+            sys.exit(1)
+        sys.exit(0)
+
     from core.config import load_config
     from core.factgate import FactGate
 
@@ -366,8 +425,8 @@ def cmd_verify(args):
     else:
         results = fg.verify_all()
         print(json.dumps(results, indent=2))
-        has_stale = any(s == "STALE" for _, s in results)
-        sys.exit(1 if has_stale else 0)
+        has_bad = any(s in ("STALE", "FAILED", "BLOCKED") for _, s in results)
+        sys.exit(1 if has_bad else 0)
 
 
 def cmd_inspect(args):
@@ -476,8 +535,13 @@ def main():
     rp_parser.add_argument("--prune-memory", action="store_true", help="Prune expired memory entries")
     rp_parser.add_argument("--compact-sessions", action="store_true", help="Compact older session entries")
 
-    vf_parser = subparsers.add_parser("verify", help="Verify FactGate witness ledger")
+    vf_parser = subparsers.add_parser("verify", help="Verify FactGate witness ledger or git diff hygiene")
     vf_parser.add_argument("--evidence-id", type=str, help="Specific evidence ID to verify")
+    vf_parser.add_argument("--diff", action="store_true", help="Scan git diff for hygiene issues")
+    vf_parser.add_argument("--staged", action="store_true", help="Scan staged git diff (requires --diff)")
+    vf_parser.add_argument("--base", type=str, help="Scan git diff against base ref (requires --diff)")
+    vf_parser.add_argument("--strict", action="store_true", help="Fail if diff hygiene findings exist (requires --diff)")
+    vf_parser.add_argument("--json", action="store_true", help="Output in JSON")
 
     mem_add_parser = subparsers.add_parser("mem-add", help="Add a memory entry")
     mem_add_parser.add_argument("--content", type=str, required=True, help="Memory content")
