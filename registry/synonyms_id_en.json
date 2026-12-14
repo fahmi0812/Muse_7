@@ -16,7 +16,7 @@
     "id": ["animasi", "video", "grafik", "tampilan", "poster", "iklan", "brosur", "peraga", "visual"]
   },
   "documents_office": {
-    "en": ["document", "thesis", "report", "slides", "academic", "pdf", "docx", "markdown", "summary", "penyusunan", "skripsi", "laporan", "docs-pack", "prd", "humanize", "humanizer", "prose", "eyd"],
+    "en": ["document", "thesis", "report", "slides", "academic", "pdf", "docx", "markdown", "summary", "docs-pack", "prd", "humanize", "humanizer", "prose", "eyd"],
     "id": ["dokumen", "skripsi", "laporan", "makalah", "presentasi", "akademik", "ringkasan", "catatan", "usulan", "penyusunan", "humanisasi", "alami", "dokumentasi", "gaya"]
   },
   "resource_governance": {

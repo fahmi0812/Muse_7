@@ -1,9 +1,11 @@
 import unittest
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 import zipfile
 import io
 
+from core.resource_governor import GovDecision
 from tools.artifact_inspector import inspect_artifact
 from tools.security_scanner import scan_path as scan_security
 from tools.office_humanizer import extract_text as humanize_office_file
@@ -44,6 +46,24 @@ class TestWave2Hardening(unittest.TestCase):
         plan = plan_offload("test_task", estimated_ram_mib=500.0, mem_available_mib=None)
         self.assertIn("decision", plan)
         self.assertIn("execution_plan", plan)
+
+    def test_cloud_offload_uses_governor_evaluate_mem_available_mib(self):
+        fake_decision = GovDecision(
+            action="THROTTLE_WAIT",
+            concurrency=1,
+            reason="mock low memory",
+            mem_available_mib=250.0,
+            psi_some_avg10=0.0,
+            swap_usage_pct=0.0,
+            self_rss_mib=12.0,
+        )
+        with patch.object(ResourceGovernor, "evaluate", return_value=fake_decision) as mock_eval:
+            offload_plan = plan_offload("test_task", estimated_ram_mib=500.0, mem_available_mib=None)
+            local_plan = plan_offload("test_task", estimated_ram_mib=100.0, mem_available_mib=None)
+        self.assertEqual(mock_eval.call_count, 2)
+        self.assertEqual(offload_plan["decision"], "OFFLOAD_CLOUD")
+        self.assertEqual(offload_plan["execution_plan"]["pathway"], "REMOTE_GPU_API")
+        self.assertEqual(local_plan["decision"], "LOCAL")
 
     def test_doctor_readonly_healthy(self):
         report_fix = run_doctor(fix=True)

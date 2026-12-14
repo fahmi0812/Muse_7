@@ -1,4 +1,5 @@
 """TaintGuard for Muse 7: secret scrubber, robust boundary command & path policy evaluation, and fail-closed bwrap sandbox."""
+import os
 import re
 import shlex
 import shutil
@@ -64,8 +65,25 @@ class TaintGuard:
             tokens = cleaned_cmd.split()
 
         allowed_exceptions = {".env.example", ".env.sample", ".env.template", "setup.env.sh"}
+        protected_variants: List[str] = []
+        for prot in self.protected_paths:
+            raw = prot.strip()
+            if not raw or raw in (".env", ".env.*"):
+                continue
+            raw_clean = raw.rstrip("/") if raw != "/" else "/"
+            if raw_clean not in protected_variants:
+                protected_variants.append(raw_clean)
+            if raw_clean.startswith("~/"):
+                no_tilde = raw_clean[2:]
+                if no_tilde and no_tilde not in protected_variants:
+                    protected_variants.append(no_tilde)
+            expanded = os.path.expanduser(raw_clean).rstrip("/")
+            if expanded and expanded not in protected_variants:
+                protected_variants.append(expanded)
+
         for tok in tokens:
-            tok_base = Path(tok).name.lower()
+            tok_clean = tok.strip("\"'")
+            tok_base = Path(tok_clean).name.lower()
             if tok_base == ".env":
                 if cmd_lower.startswith("cp ") and (".env.example" in cmd_lower or ".env.sample" in cmd_lower or ".env.template" in cmd_lower):
                     continue
@@ -73,8 +91,14 @@ class TaintGuard:
             if tok_base.startswith(".env."):
                 if tok_base not in allowed_exceptions:
                     return False, f"Command touches protected path token: {tok}"
-            if ".ssh/id_" in tok or ".git/hooks" in tok:
+            if ".ssh/id_" in tok_clean or ".git/hooks" in tok_clean:
                 return False, f"Command touches protected path: {tok}"
+
+            tok_expanded = os.path.expanduser(tok_clean) if tok_clean.startswith("~") else tok_clean
+
+            for variant in protected_variants:
+                if variant in tok_clean or variant in tok_expanded:
+                    return False, f"Command touches protected path: {tok}"
 
         return True, "Command allowed"
 

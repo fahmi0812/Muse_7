@@ -29,5 +29,28 @@ class TestTaintGuard(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("protected path", msg)
 
+    def test_evaluate_command_enforces_protected_paths_with_tilde_and_expanded(self):
+        tg = TaintGuard(
+            protected_paths=[".env", ".env.*", ".git/hooks", ".ssh/id_", "~/.config/muse/vault"]
+        )
+        ok_tilde, msg_tilde = tg.evaluate_command("cat ~/.config/muse/vault/token")
+        self.assertFalse(ok_tilde)
+        self.assertIn("protected path", msg_tilde)
+
+        expanded_key = Path.home() / ".config/muse/vault/key"
+        ok_exp, msg_exp = tg.evaluate_command(f"cat {expanded_key}")
+        self.assertFalse(ok_exp)
+        self.assertIn("protected path", msg_exp)
+
+        ok_other_home, msg_other = tg.evaluate_command("cat /home/otheruser/.config/muse/vault/key")
+        self.assertFalse(ok_other_home)
+        self.assertIn("protected path", msg_other)
+
+        # Ensure existing .env exceptions remain intact
+        self.assertTrue(tg.evaluate_command("cp .env.example .env")[0])
+        self.assertTrue(tg.evaluate_command("cat .env.sample")[0])
+        self.assertTrue(tg.evaluate_command("cat .env.template")[0])
+        self.assertTrue(tg.evaluate_command("python3 setup.env.sh")[0])
+
 if __name__ == "__main__":
     unittest.main()

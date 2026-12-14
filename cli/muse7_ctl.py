@@ -319,7 +319,7 @@ def cmd_run_gated(args):
 
     gov = ResourceGovernor(res_limits)
     reaper = ResourceReaper(cfg.data_dir)
-    coord = WaveCoordinator(cfg.data_dir, gov, reaper, tg)
+    coord = WaveCoordinator(cfg.data_dir, gov, reaper, tg, workspace_dir=Path.cwd())
 
     task = WaveTask(command=cmd_args, timeout_sec=args.timeout)
     results = coord.run_wave([task], use_bwrap=args.bwrap)

@@ -18,8 +18,8 @@ def plan_offload(
     actual_mem_avail = mem_available_mib
     if actual_mem_avail is None:
         try:
-            gov_sample = ResourceGovernor().sample()
-            actual_mem_avail = gov_sample.get("mem_available_mib", 4000.0)
+            gov_decision = ResourceGovernor().evaluate()
+            actual_mem_avail = float(gov_decision.mem_available_mib)
         except Exception:
             actual_mem_avail = 4000.0
 
